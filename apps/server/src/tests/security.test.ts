@@ -12,6 +12,7 @@ import { revokeSessionsOnStatusChange } from '../middleware/auth.js';
 import type { AuthUserLookup } from '../middleware/auth.js';
 import type { AccountStatus, UserRole } from '../infrastructure/database/generated/enums.js';
 import { testConfig } from './setup.js';
+import type { ProfileResponse } from '../modules/users/users.service.js';
 
 interface FakeUser {
   id: string;
@@ -50,6 +51,11 @@ export function buildApp() {
   return createApp({
     config: testConfig,
     authUsers: lookup,
+    usersService: {
+      // Stub: tes keamanan fokus auth, bukan isi profil (lihat users-master-data.test.ts).
+      getProfile: async (id) => ({ id }) as ProfileResponse,
+      updateProfile: async (id) => ({ id }) as ProfileResponse,
+    },
     extraRoutes: (api, { guards }) => {
       api.get('/public/books', (_req, res) => {
         sendData(res, [{ id: 'book_1' }]);
