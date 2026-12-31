@@ -26,7 +26,18 @@ Keputusan default: refresh session 14 hari (`REFRESH_TOKEN_TTL_DAYS`), access to
 - `GET /api/v1/public/study-programs?facultyId=`: `facultyId` wajib (400 `VALIDATION_ERROR` bila kosong/tidak ada); fakultas tidak dikenal/nonaktif → 404 `NOT_FOUND`; hanya prodi `isActive=true` milik fakultas tersebut, urutan `name asc`, lalu `code asc`.
 - Tidak ada CRUD admin untuk master data pada MVP.
 
-## Profil (`/me`)
+## Admin anggota (`/admin/members`)
+
+Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')`.
+
+- `GET /api/v1/admin/members`: filter `q` (OR: fullName/email/studentNumber/employeeNumber), `role`, `facultyId`, `studyProgramId`, `cohortYear`, `accountStatus` (AND); pagination `page`/`limit` (max 100, default 20); `sort` allowlist `fullName|email|createdAt|updatedAt|lastLoginAt`, `order` asc/desc. Hanya user `deletedAt=null`; tidak ada passwordHash/token/session.
+- `GET /api/v1/admin/members/:userId` (OD-10 decision): profil + `loans: { active, overdue, returned, total }`.
+- `PATCH /api/v1/admin/members/:userId/status` (OD-08 decision): body `{ accountStatus, reason? }`; matriks transisi `PENDING→ACTIVE|DISABLED`, `ACTIVE→SUSPENDED|DISABLED`, `SUSPENDED→ACTIVE|DISABLED`, `DISABLED→ACTIVE`; transisi di luar matriks/same-status → 409 `CONFLICT`. `reason` wajib untuk `SUSPENDED`/`DISABLED`. Perubahan status + pencabutan refresh session (OD-33, untuk SUSPENDED/DISABLED) + audit log dalam satu transaksi. Audit action: `MEMBER_ACTIVATE` (→ACTIVE), `MEMBER_SUSPEND` (→SUSPENDED), `MEMBER_STATUS_CHANGED` (→PENDING/DISABLED). Role tidak dapat diubah lewat endpoint ini.
+- `POST /api/v1/admin/members/:userId/password-reset`: body `{ delivery: "EMAIL" }`; membuat token reset (hash), kirim email, tulis audit `MEMBER_PASSWORD_RESET_REQUESTED`; respons 202 tanpa token/URL.
+
+Keputusan tambahan (dicatat, bukan aturan final): status `DISABLED→ACTIVE` diizinkan (OD-08 terbuka); detail DTO bentuk ditetapkan di atas (OD-10); daftar anggota menampilkan semua role termasuk ADMIN.
+
+
 
 - `GET /api/v1/me` dan `PATCH /api/v1/me` memakai identitas `request.user.id` dari access token aktif; tidak ada target `userId`.
 - `PATCH /api/v1/me` hanya menerima `phone` (nullable, dinormalisasi ke `+62...`); field lain (role, accountStatus, email, faculty, prodi, cohortYear, dll.) ditolak 400 `VALIDATION_ERROR`.
