@@ -1,0 +1,222 @@
+### ==========================================================
+### REST Client - Perpustakaan Kampus
+### 1) Sesuaikan baseUrl dengan server lokal.
+### 2) Jalankan LOGIN, lalu salin accessToken ke @accessToken.
+### 3) Aktifkan cookie jar REST Client untuk endpoint refresh/logout.
+### ==========================================================
+
+@baseUrl = http://localhost:3000/api/v1
+@accessToken = GANTI_DENGAN_ACCESS_TOKEN
+@bookId = book_ganti_id
+@copyId = copy_ganti_id
+@memberId = usr_ganti_id
+@loanId = loan_ganti_id
+
+### Health check (bila endpoint health diaktifkan)
+GET http://localhost:3000/health
+Accept: application/json
+
+### Katalog publik
+GET {{baseUrl}}/public/books?q=algoritma&availability=AVAILABLE&page=1&limit=12
+Accept: application/json
+
+### Kategori publik
+GET {{baseUrl}}/public/categories
+Accept: application/json
+
+### Detail buku
+GET {{baseUrl}}/public/books/{{bookId}}
+Accept: application/json
+
+### Registrasi mahasiswa (akun berstatus PENDING)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Budi Santoso",
+  "email": "budi@kampus.ac.id",
+  "password": "Contoh-Passphrase-2026!",
+  "phone": "+6281234567890",
+  "role": "MAHASISWA",
+  "facultyId": "fac_ganti_id",
+  "studyProgramId": "prodi_ganti_id",
+  "cohortYear": 2024,
+  "studentNumber": "20240001"
+}
+
+### Login (copy data.accessToken dari response ke @accessToken)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@kampus.ac.id",
+  "password": "GANTI_PASSWORD_ADMIN"
+}
+
+### Refresh token (gunakan cookie dari response login; cookie jar harus aktif)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{}
+
+### Profil saya
+GET {{baseUrl}}/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Update nomor HP
+PATCH {{baseUrl}}/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "phone": "+6281234567890" }
+
+### Ganti password
+PATCH {{baseUrl}}/me/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Password-Lama-2026!",
+  "newPassword": "Password-Baru-2026!"
+}
+
+### Riwayat pinjaman pribadi
+GET {{baseUrl}}/me/loans?status=BORROWED&page=1&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### KPI dashboard admin
+GET {{baseUrl}}/admin/dashboard/kpis
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Grafik peminjaman per fakultas - 1 bulan
+GET {{baseUrl}}/admin/dashboard/loans-by-faculty?range=1m
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Grafik pengunjung - 1 minggu
+GET {{baseUrl}}/admin/dashboard/visitors?range=1w
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Daftar anggota
+GET {{baseUrl}}/admin/members?q=budi&role=MAHASISWA&accountStatus=ACTIVE&page=1&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Reset password anggota (mengirim email; tidak mengembalikan password)
+POST {{baseUrl}}/admin/members/{{memberId}}/password-reset
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "delivery": "EMAIL" }
+
+### Daftar buku admin
+GET {{baseUrl}}/admin/books?q=basis%20data&page=1&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Buat buku
+POST {{baseUrl}}/admin/books
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Dasar-Dasar Basis Data",
+  "authors": ["A. Penulis"],
+  "isbn": "9780000000123",
+  "publisher": "Penerbit Akademik",
+  "publishedYear": 2025,
+  "description": "Pengantar basis data relasional.",
+  "price": "125000.00",
+  "categoryIds": ["cat_ganti_id"]
+}
+
+### Tambah eksemplar
+POST {{baseUrl}}/admin/books/{{bookId}}/copies
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "inventoryCode": "LIB-TI-000123",
+  "conditionNote": "Kondisi awal baik."
+}
+
+### Checkout buku untuk anggota
+POST {{baseUrl}}/admin/loans
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "userId": "{{memberId}}",
+  "copyId": "{{copyId}}",
+  "notes": "Peminjaman di loket utama."
+}
+
+### Transaksi hari ini
+GET {{baseUrl}}/admin/loans/today?page=1&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Riwayat transaksi dengan search + filter sekaligus
+GET {{baseUrl}}/admin/loans?q=algoritma&category=Informatika&bookName=Algoritma&borrowerName=Budi&adminName=Admin&cohortYear=2024&facultyId=fac_01&studyProgramId=prodi_01&borrowerRole=MAHASISWA&status=OVERDUE&page=1&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Return kondisi baik
+POST {{baseUrl}}/admin/loans/{{loanId}}/return
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "condition": "GOOD",
+  "conditionNotes": "Buku kembali dalam kondisi baik."
+}
+
+### Return dengan kerusakan sedang 2 (contoh)
+POST {{baseUrl}}/admin/loans/{{loanId}}/return
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "condition": "MODERATE_2",
+  "conditionNotes": "Sampul sobek dan beberapa halaman terlepas.",
+  "copyNextStatus": "REPAIR"
+}
+
+### Return buku hilang - pilih denda 60% ATAU penggantian
+POST {{baseUrl}}/admin/loans/{{loanId}}/return
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "condition": "LOST",
+  "conditionNotes": "Eksemplar tidak dapat ditemukan.",
+  "lostResolution": "FINE"
+}
+
+### Dispensasi penuh denda kerusakan (hanya setelah return dan ada alasan)
+POST {{baseUrl}}/admin/loans/{{loanId}}/dispensation
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "approved": true,
+  "reason": "Dispensasi disetujui kepala perpustakaan.",
+  "waivedAmount": "25000.00"
+}
+
+### Forgot password - respons generik
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{ "email": "budi@kampus.ac.id" }
+
+### Logout (mencabut refresh cookie)
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{}

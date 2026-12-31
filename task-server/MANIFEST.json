@@ -1,0 +1,31 @@
+{
+  "package": "TASK SERVER - Sistem Informasi Perpustakaan Kampus",
+  "generated_from": [
+    "PRD.md (v1.0, 30 Desember 2026)",
+    "PROJECT_STRUCTURE.md",
+    "API_SPEC.md (REST API v1, draft contract)",
+    "DATABASE_SPEC.md (Prisma ORM 7 + MySQL)"
+  ],
+  "task_files": [
+    "00_SERVER_OVERVIEW.md",
+    "01_FOUNDATION_BOOTSTRAP.md",
+    "02_DATABASE_PRISMA.md",
+    "03_SECURITY_MIDDLEWARE.md",
+    "04_AUTH_MODULE.md",
+    "05_USERS_AND_MASTER_DATA.md",
+    "06_MEMBERS_MODULE.md",
+    "07_PUBLIC_CATALOG_MODULE.md",
+    "08_BOOKS_AND_COPIES_MODULE.md",
+    "09_CATEGORIES_MODULE.md",
+    "10_LOANS_CORE_MODULE.md",
+    "11_DISPENSATION_AND_CORRECTION.md",
+    "12_DASHBOARD_MODULE.md",
+    "13_VISIT_ANALYTICS_MODULE.md",
+    "14_AUDIT_AND_IDEMPOTENCY.md",
+    "15_INFRASTRUCTURE_EMAIL_JOBS.md",
+    "16_TESTING_AND_RELEASE.md",
+    "17_OPEN_DECISIONS.md",
+    "README.md"
+  ],
+  "task_count": 19
+}

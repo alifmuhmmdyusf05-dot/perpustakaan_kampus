@@ -1,0 +1,360 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/infrastructure/database/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  MAHASISWA
+  DOSEN
+  ADMIN
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum LoanStatus {
+  BORROWED
+  OVERDUE
+  RETURNED
+}
+
+enum CopyStatus {
+  AVAILABLE
+  BORROWED
+  REPAIR
+  LOST
+  ARCHIVED
+}
+
+enum ReturnCondition {
+  GOOD
+  LIGHT_1
+  LIGHT_2
+  LIGHT_3
+  MODERATE_1
+  MODERATE_2
+  SEVERE
+  LOST
+}
+
+enum LostResolution {
+  FINE
+  REPLACEMENT
+}
+
+enum DispensationStatus {
+  APPROVED
+  REJECTED
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+}
+
+model Faculty {
+  id        String   @id @db.VarChar(30)
+  code      String   @unique @db.VarChar(30)
+  name      String   @db.VarChar(160)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  studyPrograms StudyProgram[]
+  users          User[]
+
+  @@index([isActive])
+}
+
+model StudyProgram {
+  id          String   @id @db.VarChar(30)
+  facultyId   String   @db.VarChar(30)
+  code        String   @unique @db.VarChar(30)
+  name        String   @db.VarChar(160)
+  degreeLevel String?  @db.VarChar(20)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @db.DateTime(3)
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  users   User[]
+
+  @@index([facultyId, isActive])
+}
+
+model User {
+  id                 String        @id @db.VarChar(30)
+  fullName           String        @db.VarChar(160)
+  email              String        @unique @db.VarChar(190)
+  passwordHash       String        @db.VarChar(255)
+  phone              String?       @db.VarChar(24)
+  role               UserRole
+  accountStatus      AccountStatus @default(PENDING)
+  facultyId          String?       @db.VarChar(30)
+  studyProgramId     String?       @db.VarChar(30)
+  cohortYear         Int?          @db.SmallInt
+  studentNumber      String?       @unique @db.VarChar(40)
+  employeeNumber     String?       @unique @db.VarChar(40)
+  mustChangePassword Boolean       @default(false)
+  emailVerifiedAt    DateTime?     @db.DateTime(3)
+  lastLoginAt        DateTime?     @db.DateTime(3)
+  createdAt          DateTime      @default(now()) @db.DateTime(3)
+  updatedAt          DateTime      @updatedAt @db.DateTime(3)
+  deletedAt          DateTime?     @db.DateTime(3)
+
+  faculty      Faculty?      @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  studyProgram StudyProgram? @relation(fields: [studyProgramId], references: [id], onDelete: Restrict)
+
+  loansBorrowed      Loan[]                   @relation("LoanBorrower")
+  loansCheckedOut    Loan[]                   @relation("LoanCheckedOutBy")
+  loansReturned      Loan[]                   @relation("LoanReturnedBy")
+  dispensations      Dispensation[]
+  refreshSessions    RefreshSession[]
+  passwordResets     PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
+  auditLogs          AuditLog[]
+
+  @@index([role, accountStatus])
+  @@index([facultyId, role, accountStatus])
+  @@index([studyProgramId, cohortYear])
+  @@index([fullName])
+}
+
+model Book {
+  id            String    @id @db.VarChar(30)
+  title         String    @db.VarChar(255)
+  authors       Json
+  isbn          String?   @unique @db.VarChar(20)
+  publisher     String?   @db.VarChar(160)
+  publishedYear Int?      @db.SmallInt
+  description   String?   @db.Text
+  coverUrl      String?   @db.VarChar(500)
+  price         Decimal   @default(0) @db.Decimal(12, 2)
+  isActive      Boolean   @default(true)
+  archivedAt    DateTime? @db.DateTime(3)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  updatedAt     DateTime  @updatedAt @db.DateTime(3)
+
+  copies     BookCopy[]
+  categories BookCategory[]
+
+  @@index([isActive, title(length: 191)])
+}
+
+model Category {
+  id          String   @id @db.VarChar(30)
+  name        String   @db.VarChar(100)
+  slug        String   @unique @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @db.DateTime(3)
+
+  books BookCategory[]
+  loans Loan[]
+}
+
+model BookCategory {
+  bookId     String   @db.VarChar(30)
+  categoryId String   @db.VarChar(30)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+
+  book     Book     @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, categoryId])
+  @@index([categoryId, bookId])
+}
+
+model BookCopy {
+  id            String     @id @db.VarChar(30)
+  bookId        String     @db.VarChar(30)
+  inventoryCode String     @unique @db.VarChar(64)
+  status        CopyStatus @default(AVAILABLE)
+  conditionNote String?    @db.VarChar(500)
+  acquiredAt    DateTime?  @db.Date
+  archivedAt    DateTime?  @db.DateTime(3)
+  createdAt     DateTime   @default(now()) @db.DateTime(3)
+  updatedAt     DateTime   @updatedAt @db.DateTime(3)
+
+  book  Book   @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  loans Loan[]
+
+  @@index([bookId, status])
+}
+
+model Loan {
+  id                           String             @id @db.VarChar(30)
+  transactionCode              String             @unique @db.VarChar(40)
+  bookCopyId                   String             @db.VarChar(30)
+  bookIdSnapshot               String             @db.VarChar(30)
+  bookTitleSnapshot            String             @db.VarChar(255)
+  bookCategoryIdSnapshot       String?            @db.VarChar(30)
+  bookCategoryNameSnapshot     String?            @db.VarChar(100)
+  inventoryCodeSnapshot        String             @db.VarChar(64)
+  bookPriceAtCheckout          Decimal            @db.Decimal(12, 2)
+  borrowerId                   String             @db.VarChar(30)
+  borrowerNameSnapshot         String             @db.VarChar(160)
+  borrowerRoleSnapshot         UserRole
+  facultyIdSnapshot            String?            @db.VarChar(30)
+  facultyNameSnapshot          String?            @db.VarChar(160)
+  studyProgramIdSnapshot       String?            @db.VarChar(30)
+  studyProgramNameSnapshot     String?            @db.VarChar(160)
+  cohortYearSnapshot           Int?               @db.SmallInt
+  borrowedByAdminId            String             @db.VarChar(30)
+  borrowedByAdminNameSnapshot  String             @db.VarChar(160)
+  returnedByAdminId            String?            @db.VarChar(30)
+  returnedByAdminNameSnapshot  String?            @db.VarChar(160)
+  borrowedAt                   DateTime           @db.DateTime(3)
+  borrowedLocalDate            DateTime           @db.Date
+  dueDate                      DateTime?          @db.Date
+  returnedAt                   DateTime?          @db.DateTime(3)
+  returnedLocalDate            DateTime?          @db.Date
+  status                       LoanStatus         @default(BORROWED)
+  returnCondition              ReturnCondition?
+  conditionNotes               String?            @db.VarChar(1000)
+  lostResolution               LostResolution?
+  lateDays                     Int                @default(0) @db.UnsignedInt
+  lateFineAmount               Decimal            @default(0) @db.Decimal(12, 2)
+  damageRate                   Decimal            @default(0) @db.Decimal(5, 4)
+  damageFineBeforeDispensation Decimal            @default(0) @db.Decimal(12, 2)
+  damageFineAmount             Decimal            @default(0) @db.Decimal(12, 2)
+  totalFineAmount              Decimal            @default(0) @db.Decimal(12, 2)
+  dispensationStatus           DispensationStatus?
+  createdAt                    DateTime           @default(now()) @db.DateTime(3)
+  updatedAt                    DateTime           @updatedAt @db.DateTime(3)
+
+  bookCopy      BookCopy       @relation(fields: [bookCopyId], references: [id], onDelete: Restrict)
+  bookCategory  Category?      @relation(fields: [bookCategoryIdSnapshot], references: [id], onDelete: Restrict)
+  borrower      User           @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  borrowedBy    User           @relation("LoanCheckedOutBy", fields: [borrowedByAdminId], references: [id], onDelete: Restrict)
+  returnedBy    User?          @relation("LoanReturnedBy", fields: [returnedByAdminId], references: [id], onDelete: Restrict)
+  dispensations Dispensation[]
+
+  @@index([borrowerId, borrowedAt])
+  @@index([status, dueDate])
+  @@index([borrowedLocalDate, status])
+  @@index([facultyIdSnapshot, borrowedLocalDate])
+  @@index([borrowedByAdminId, borrowedAt])
+  @@index([bookIdSnapshot, borrowedAt])
+  @@index([cohortYearSnapshot, borrowedLocalDate])
+}
+
+model Dispensation {
+  id                String             @id @db.VarChar(30)
+  loanId            String             @db.VarChar(30)
+  status            DispensationStatus
+  reason            String             @db.VarChar(1000)
+  requestedAmount   Decimal            @db.Decimal(12, 2)
+  approvedAmount    Decimal            @db.Decimal(12, 2)
+  approvedByAdminId String             @db.VarChar(30)
+  createdAt         DateTime           @default(now()) @db.DateTime(3)
+  decidedAt         DateTime?          @db.DateTime(3)
+
+  loan            Loan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  approvedByAdmin User @relation(fields: [approvedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([loanId, createdAt])
+}
+
+model RefreshSession {
+  id            String    @id @db.VarChar(30)
+  userId        String    @db.VarChar(30)
+  tokenHash     String    @unique @db.VarChar(64)
+  expiresAt     DateTime  @db.DateTime(3)
+  revokedAt     DateTime? @db.DateTime(3)
+  rotatedFromId String?   @db.VarChar(30)
+  userAgentHash String?   @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  lastUsedAt    DateTime? @db.DateTime(3)
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rotatedFrom RefreshSession? @relation("RefreshRotation", fields: [rotatedFromId], references: [id], onDelete: SetNull)
+  rotatedTo   RefreshSession[] @relation("RefreshRotation")
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime  @db.DateTime(3)
+  usedAt    DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime  @db.DateTime(3)
+  usedAt    DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VisitEvent {
+  id                 String   @id @db.VarChar(30)
+  visitorSessionHash String   @db.Char(64)
+  localDate          DateTime @db.Date
+  pathGroup          String   @db.VarChar(40)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+
+  @@unique([visitorSessionHash, localDate])
+  @@index([localDate])
+}
+
+model AuditLog {
+  id          String         @id @db.VarChar(30)
+  actorUserId String?        @db.VarChar(30)
+  actorType   AuditActorType @default(USER)
+  actorRole   UserRole?
+  action      String         @db.VarChar(80)
+  entityType  String         @db.VarChar(60)
+  entityId    String         @db.VarChar(30)
+  beforeJson  Json?
+  afterJson   Json?
+  reason      String?        @db.VarChar(1000)
+  requestId   String?        @db.VarChar(80)
+  createdAt   DateTime       @default(now()) @db.DateTime(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
+model IdempotencyKey {
+  id              String   @id @db.VarChar(30)
+  key             String   @db.VarChar(128)
+  scope           String   @db.VarChar(120)
+  requestHash     String   @db.VarChar(64)
+  responsePayload Json?
+  expiresAt       DateTime @db.DateTime(3)
+  createdAt       DateTime @default(now()) @db.DateTime(3)
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+}
+

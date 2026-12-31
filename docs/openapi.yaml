@@ -1,0 +1,559 @@
+openapi: 3.1.0
+info:
+  title: API Perpustakaan Kampus
+  version: 1.0.0
+  description: Draft kontrak REST API v1. Detail aturan bisnis ada di API_SPEC.md.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Development
+security: []
+tags:
+  - name: Public Catalog
+  - name: Auth
+  - name: Member
+  - name: Admin Dashboard
+  - name: Admin Members
+  - name: Admin Catalog
+  - name: Admin Loans
+paths:
+  /public/books:
+    get:
+      tags: [Public Catalog]
+      summary: Daftar katalog buku
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: categoryId
+          description: Satu kategori saja di MVP (bukan multi-kategori).
+          schema: { type: string }
+        - in: query
+          name: availability
+          schema: { type: string, enum: [AVAILABLE, UNAVAILABLE, ALL], default: ALL }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Daftar buku
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedBooks' }
+  /public/books/{bookId}:
+    get:
+      tags: [Public Catalog]
+      summary: Detail buku
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+      responses:
+        '200':
+          description: Detail buku
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /public/categories:
+    get:
+      tags: [Public Catalog]
+      summary: Kategori aktif
+      responses:
+        '200':
+          description: Kategori
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryListResponse' }
+  /public/faculties:
+    get:
+      tags: [Public Catalog]
+      summary: Fakultas aktif (master resmi kampus)
+      responses:
+        '200':
+          description: Daftar fakultas aktif
+  /public/study-programs:
+    get:
+      tags: [Public Catalog]
+      summary: Prodi aktif dalam fakultas
+      parameters:
+        - in: query
+          name: facultyId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Daftar prodi aktif milik fakultas
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrasi mahasiswa/dosen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { description: Akun dibuat PENDING; verifikasi email mengaktifkan otomatis tanpa approval admin }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Email/nomor anggota sudah digunakan }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Access token; refresh cookie dikirim melalui Set-Cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { description: Email atau password tidak valid }
+        '403': { description: Akun belum aktif }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotasi refresh token dari HttpOnly cookie
+      security: [{ refreshCookie: [] }]
+      responses:
+        '200': { description: Access token baru dan refresh cookie dirotasi }
+        '401': { description: Refresh session tidak valid }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout dan cabut refresh session
+      security: [{ refreshCookie: [] }]
+      responses:
+        '204': { description: Logout sukses }
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Memulai reset password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Respons generik untuk mencegah enumerasi email }
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Mengganti password menggunakan token sekali pakai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: { type: string }
+                newPassword: { type: string, minLength: 12 }
+      responses:
+        '200': { description: Password berhasil diubah dan refresh session lama dicabut }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /me:
+    get:
+      tags: [Member]
+      summary: Profil pengguna aktif
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Profil sendiri }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Member]
+      summary: Update field profil yang diizinkan
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone: { type: string, maxLength: 24 }
+      responses:
+        '200': { description: Profil diperbarui }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /me/password:
+    patch:
+      tags: [Member]
+      summary: Ganti password dengan password saat ini
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 12 }
+      responses:
+        '200': { description: Password berubah }
+        '401': { description: Password saat ini salah }
+  /me/loans:
+    get:
+      tags: [Member]
+      summary: Riwayat pinjaman milik pengguna
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [BORROWED, OVERDUE, RETURNED] }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Riwayat pinjaman sendiri }
+  /admin/dashboard/kpis:
+    get:
+      tags: [Admin Dashboard]
+      summary: KPI dashboard
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: KPI jumlah buku, anggota, kategori, dan eksemplar }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/dashboard/loans-by-faculty:
+    get:
+      tags: [Admin Dashboard]
+      summary: Peminjaman per fakultas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema: { type: string, enum: [1w, 1m, 6m, 1y] }
+      responses:
+        '200': { description: Series multi-fakultas untuk line chart }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/dashboard/visitors:
+    get:
+      tags: [Admin Dashboard]
+      summary: Pengunjung unik harian
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema: { type: string, enum: [1w, 1m] }
+      responses:
+        '200': { description: Bucket pengunjung per hari }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/members:
+    get:
+      tags: [Admin Members]
+      summary: Daftar dan filter anggota
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: role
+          schema: { type: string, enum: [MAHASISWA, DOSEN] }
+        - in: query
+          name: facultyId
+          schema: { type: string }
+        - in: query
+          name: studyProgramId
+          schema: { type: string }
+        - in: query
+          name: cohortYear
+          schema: { type: integer }
+        - in: query
+          name: accountStatus
+          schema: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, DISABLED] }
+      responses:
+        '200': { description: Daftar anggota paginasi }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/members/{userId}/password-reset:
+    post:
+      tags: [Admin Members]
+      summary: Kirim email reset password anggota
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Permintaan reset diproses; tidak mengembalikan password/token }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/loans/today:
+    get:
+      tags: [Admin Loans]
+      summary: Transaksi yang dibuat hari ini pada zona waktu kampus
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Transaksi hari ini }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/loans:
+    get:
+      tags: [Admin Loans]
+      summary: Riwayat transaksi dengan search dan filter kombinasi
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: bookName
+          schema: { type: string }
+        - in: query
+          name: borrowerName
+          schema: { type: string }
+        - in: query
+          name: adminName
+          schema: { type: string }
+        - in: query
+          name: cohortYear
+          schema: { type: integer }
+        - in: query
+          name: facultyId
+          schema: { type: string }
+        - in: query
+          name: studyProgramId
+          schema: { type: string }
+        - in: query
+          name: borrowerRole
+          schema: { type: string, enum: [MAHASISWA, DOSEN] }
+        - in: query
+          name: status
+          schema: { type: string, enum: [BORROWED, OVERDUE, RETURNED] }
+      responses:
+        '200': { description: Riwayat transaksi paginasi }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Loans]
+      summary: Checkout satu eksemplar fisik
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, copyId]
+              properties:
+                userId: { type: string }
+                copyId: { type: string }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Loan dibuat; dueDate dihitung server }
+        '409': { description: Eksemplar tidak tersedia atau konflik state }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/loans/{loanId}/return:
+    post:
+      tags: [Admin Loans]
+      summary: Catat pengembalian dan kondisi buku
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: loanId
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnRequest' }
+      responses:
+        '200': { description: Pengembalian tercatat; denda dihitung server }
+        '409': { description: Loan sudah dikembalikan atau state conflict }
+  /admin/loans/{loanId}/dispensation:
+    post:
+      tags: [Admin Loans]
+      summary: Setujui/tolak dispensasi denda kerusakan
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: loanId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved, reason]
+              properties:
+                approved: { type: boolean }
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+                waivedAmount: { type: string, pattern: '^\\d+(\\.\\d{1,2})?$' }
+      responses:
+        '200': { description: Keputusan dispensasi tersimpan dan diaudit }
+        '422': { description: Tidak ada denda kerusakan yang dapat didispensasi }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: perpus_refresh
+  parameters:
+    BookId:
+      in: path
+      name: bookId
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: false
+      description: Key di-scope per admin + endpoint; response disimpan 24 jam. Key sama dengan request hash berbeda menghasilkan 409.
+      schema: { type: string, maxLength: 255 }
+  responses:
+    Unauthorized:
+      description: Access token tidak valid
+    Forbidden:
+      description: Role/status akun tidak memiliki izin
+    NotFound:
+      description: Resource tidak ditemukan
+    ValidationError:
+      description: Payload tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+            requestId: { type: string }
+    Book:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        authors:
+          type: array
+          items: { type: string }
+        isbn: { type: [string, 'null'] }
+        publisher: { type: [string, 'null'] }
+        publishedYear: { type: [integer, 'null'] }
+        description: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], format: uri }
+        totalCopies: { type: integer }
+        availableCopies: { type: integer }
+        availability: { type: string, enum: [AVAILABLE, UNAVAILABLE] }
+    BookResponse:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Book' }
+        meta: { type: object }
+    PaginatedBooks:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Book' }
+        meta:
+          type: object
+          properties:
+            page: { type: integer }
+            limit: { type: integer }
+            totalItems: { type: integer }
+            totalPages: { type: integer }
+            requestId: { type: string }
+    CategoryListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              slug: { type: string }
+        meta: { type: object }
+    RegisterRequest:
+      type: object
+      required: [fullName, email, password, role, facultyId]
+      properties:
+        fullName: { type: string, minLength: 2, maxLength: 160 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12 }
+        phone: { type: [string, 'null'] }
+        role: { type: string, enum: [MAHASISWA, DOSEN] }
+        facultyId: { type: string }
+        studyProgramId: { type: [string, 'null'] }
+        cohortYear: { type: [integer, 'null'] }
+        studentNumber: { type: [string, 'null'] }
+        employeeNumber: { type: [string, 'null'], description: Identitas dosen (NIDN/NIP), opsional. }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    LoginResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            accessToken: { type: string }
+            tokenType: { type: string, const: Bearer }
+            expiresIn: { type: integer }
+            user:
+              type: object
+              properties:
+                id: { type: string }
+                fullName: { type: string }
+                email: { type: string }
+                role: { type: string, enum: [MAHASISWA, DOSEN, ADMIN] }
+                accountStatus: { type: string }
+        meta: { type: object }
+    ReturnRequest:
+      type: object
+      required: [condition]
+      properties:
+        condition:
+          type: string
+          enum: [GOOD, LIGHT_1, LIGHT_2, LIGHT_3, MODERATE_1, MODERATE_2, SEVERE, LOST]
+        conditionNotes: { type: [string, 'null'], maxLength: 1000 }
+        lostResolution: { type: string, enum: [FINE, REPLACEMENT], description: Wajib untuk LOST. REPLACEMENT berbatas 30 hari kalender; lewat batas dikonversi ke FINE lewat correction. }
+        copyNextStatus: { type: string, enum: [AVAILABLE, REPAIR], description: Hanya untuk kondisi non-LOST. Ditolak 422 untuk LOST; status copy LOST selalu LOST. }
