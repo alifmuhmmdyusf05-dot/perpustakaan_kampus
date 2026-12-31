@@ -66,10 +66,16 @@ export function buildApp() {
       changeStatus: async () => ({}) as never,
       requestPasswordReset: async () => ({}) as never,
     },
+    catalogService: {
+      // Stub: tes keamanan fokus guard; isi katalog diuji di catalog.test.ts.
+      listBooks: async () => ({
+        items: [{ id: 'book_1' }] as never,
+        pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+      }),
+      getBook: async () => ({}) as never,
+      listCategories: async () => [],
+    },
     extraRoutes: (api, { guards }) => {
-      api.get('/public/books', (_req, res) => {
-        sendData(res, [{ id: 'book_1' }]);
-      });
       api.get(
         '/public/search',
         validate({

@@ -20,6 +20,17 @@ Schema ada di `src/config/env.ts`. Nama variabel mengikuti `.env.example` di roo
 
 Keputusan default: refresh session 14 hari (`REFRESH_TOKEN_TTL_DAYS`), access token 900 detik (`ACCESS_TOKEN_TTL_SECONDS`), rate limit publik 120/menit dan auth 10/menit.
 
+## Katalog publik (`/public/books`, `/public/categories`)
+
+Tanpa auth. Semua route publik di bawah rate limit publik global.
+
+- `GET /api/v1/public/books`: query `q` (OR: title, authors, isbn, publisher, description; `%`/`_` di-escape), `categoryId` (satu kategori, AND; kategori nonaktif tidak meloloskan buku), `availability` `AVAILABLE|UNAVAILABLE|ALL` (default `ALL`), `sort` `title|createdAt|borrowCount` (default `createdAt`), `order` `asc|desc` (default `desc`), `page` (default 1), `limit` (default 20, max 100). Hanya buku `isActive=true` dan `archivedAt=null`. Sort stabil: `title` → tiebreak `id asc`; `createdAt` → `id asc`; `borrowCount` → `title asc`, `id asc`.
+- Keputusan implementasi (bukan aturan final): OD-14 → buku tanpa eksemplar dihitung `UNAVAILABLE`; OD-13 → `borrowCount` = total `Loan` historis per `bookIdSnapshot` (lifetime).
+- Item response: `id, title, authors, isbn, publisher, publishedYear, coverUrl, description, categories[{id,name}] (hanya kategori aktif), totalCopies (semua eksemplar fisik), availableCopies, availability`. Tidak pernah menyertakan `inventoryCode`, `conditionNote`, atau data peminjam.
+- `GET /api/v1/public/books/:bookId`: 404 `NOT_FOUND` bila tidak ada/nonaktif/diarsipkan.
+- `GET /api/v1/public/categories`: hanya `isActive=true`, urutan `name asc`, lalu `id asc`.
+- Performa (T07.4): query memakai indeks yang ada (`Book(isActive,title)`, `ISBN` unique, `BookCategory(categoryId,bookId)`, `BookCopy(bookId,status)`, `Loan(bookIdSnapshot,borrowedAt)`). EXPLAIN menunjukkan `type=ref` pada `Book_isActive_title_idx`. `q` masih `LIKE %..%` (full scan bila dataset besar) — upgrade ke MySQL FULLTEXT title/description/publisher bila EXPLAIN dengan data realistis menunjukkan itu perlu.
+
 ## Master data fakultas/prodi
 
 - `GET /api/v1/public/faculties`: hanya `Faculty.isActive=true`, urutan deterministik `name asc`, lalu `code asc`.
