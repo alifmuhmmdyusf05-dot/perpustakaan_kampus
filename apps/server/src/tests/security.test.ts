@@ -56,6 +56,16 @@ export function buildApp() {
       getProfile: async (id) => ({ id }) as ProfileResponse,
       updateProfile: async (id) => ({ id }) as ProfileResponse,
     },
+    membersService: {
+      // Stub: route /admin/members nyata butuh DB; tes ini fokus guard.
+      listMembers: async () => ({
+        items: [],
+        pagination: { page: 1, limit: 20, totalItems: 0, totalPages: 0 },
+      }),
+      getMember: async () => ({}) as never,
+      changeStatus: async () => ({}) as never,
+      requestPasswordReset: async () => ({}) as never,
+    },
     extraRoutes: (api, { guards }) => {
       api.get('/public/books', (_req, res) => {
         sendData(res, [{ id: 'book_1' }]);

@@ -33,6 +33,11 @@ import {
   createMasterDataService,
   type MasterDataService,
 } from './modules/master-data/master-data.service.js';
+import { createMembersController } from './modules/members/members.controller.js';
+import { createPrismaMembersStore } from './modules/members/members.prisma-store.js';
+import type { MembersStore } from './modules/members/members.repository.js';
+import { mountMembersRoutes } from './modules/members/members.routes.js';
+import { createMembersService, type MembersService } from './modules/members/members.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -49,6 +54,7 @@ export interface CreateAppOptions {
   authService?: AuthService;
   usersService?: UsersService;
   masterDataService?: MasterDataService;
+  membersService?: MembersService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -73,6 +79,7 @@ export function createApp({
   authService,
   usersService,
   masterDataService,
+  membersService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -91,6 +98,10 @@ export function createApp({
   const masterData: MasterDataStore = createPrismaMasterDataStore(db);
   const users = usersService ?? createUsersService({ store: profiles });
   const master = masterDataService ?? createMasterDataService({ store: masterData });
+  const mailer = createSmtpMailer(config, logger);
+  const membersStore: MembersStore = createPrismaMembersStore(db);
+  const members =
+    membersService ?? createMembersService({ store: membersStore, mailer, config });
 
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
@@ -106,6 +117,7 @@ export function createApp({
   mountAuthRoutes(api, { security, controller: authController });
   mountUsersRoutes(api, { security, controller: createUsersController(users) });
   mountMasterDataRoutes(api, createMasterDataController(master));
+  mountMembersRoutes(api, { security, controller: createMembersController(members) });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
