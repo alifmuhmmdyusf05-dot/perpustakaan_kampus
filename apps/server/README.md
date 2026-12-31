@@ -98,3 +98,13 @@ Keputusan tambahan (dicatat, bukan aturan final): status `DISABLED→ACTIVE` dii
 - `GET /api/v1/me` dan `PATCH /api/v1/me` memakai identitas `request.user.id` dari access token aktif; tidak ada target `userId`.
 - `PATCH /api/v1/me` hanya menerima `phone` (nullable, dinormalisasi ke `+62...`); field lain (role, accountStatus, email, faculty, prodi, cohortYear, dll.) ditolak 400 `VALIDATION_ERROR`.
 - Output: `studentNumber`/`cohortYear` hanya untuk `MAHASISWA`, `employeeNumber` hanya untuk `DOSEN`; `passwordHash`, token, session tidak pernah dikembalikan.
+
+## Dashboard admin (`/admin/dashboard`)
+
+Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')` (non-admin 403, belum login 401).
+
+- `GET /api/v1/admin/dashboard/kpis`: `activeBookTitles` = jumlah `Book` dengan `isActive=true` dan `archivedAt=null` (judul, bukan copy); `totalCopies` = seluruh `BookCopy`; `availableCopies` = `BookCopy` berstatus `AVAILABLE`; `activeMembers` = `User` `accountStatus=ACTIVE`, `deletedAt=null` dengan `students` = `MAHASISWA` dan `lecturers` = `DOSEN` (admin tidak dihitung), `total = students + lecturers`; `activeCategories` = `Category` `isActive=true`. `meta.asOf` = timestamp server saat query, `meta.requestId` dari middleware.
+- `GET /api/v1/admin/dashboard/loans-by-faculty?range=1w|1m|6m|1y`: range wajib; selain allowlist atau kosong → 400 `VALIDATION_ERROR`. Bucket `DAY` 7/30 titik (tanggal lokal) atau `MONTH` 6/12 titik (bulan kalender `YYYY-MM`) berakhir hari ini menurut `APP_TIMEZONE`; `timezone` di response = nilai `APP_TIMEZONE`. Dihitung dari `Loan.borrowedLocalDate` (tanggal lokal) dengan `rangeStartDate <= borrowedLocalDate <= today`, `GROUP BY facultyIdSnapshot, bucket`; index `Loan(facultyIdSnapshot, borrowedLocalDate)` dipakai. Setiap series punya tepat N bucket terurut naik, bucket tanpa loan = `count: 0`.
+- Grouping memakai `facultyIdSnapshot`/`facultyNameSnapshot` (snapshot borrower saat checkout), bukan fakultas admin. Fakultas nonaktif yang punya loan historis tetap muncul dengan `facultyNameSnapshot`.
+- Keputusan implementasi: OD-23 → borrower tanpa faculty snapshot dikeluarkan dari `series[]`; OD-24 → semua fakultas aktif selalu ada dengan count 0, ditambah fakultas historis dari snapshot. Series diurutkan `facultyName asc`, lalu `facultyId asc`.
+
