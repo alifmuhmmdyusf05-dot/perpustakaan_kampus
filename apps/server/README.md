@@ -108,3 +108,10 @@ Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')` (no
 - Grouping memakai `facultyIdSnapshot`/`facultyNameSnapshot` (snapshot borrower saat checkout), bukan fakultas admin. Fakultas nonaktif yang punya loan historis tetap muncul dengan `facultyNameSnapshot`.
 - Keputusan implementasi: OD-23 → borrower tanpa faculty snapshot dikeluarkan dari `series[]`; OD-24 → semua fakultas aktif selalu ada dengan count 0, ditambah fakultas historis dari snapshot. Series diurutkan `facultyName asc`, lalu `facultyId asc`.
 
+
+## Analytics pengunjung (`/analytics/visits`, `/admin/dashboard/visitors`)
+
+- `POST /api/v1/analytics/visits` (public, rate-limited bucket `analyticsVisit`): body strict `{ visitorSessionId, path, referrerHost? }`; field lain (name/email/fingerprint/userId/ip, dll.) ditolak 400. `visitorSessionId` di-hash HMAC-SHA256 (`ANALYTICS_HMAC_SECRET`) menjadi `visitorSessionHash` 64 char; raw ID tidak pernah disimpan. `path` dinormalisasi ke `pathGroup` allowlist (`HOME|CATALOG|DETAIL|AUTH|OTHER`), query string/origin dibuang. `referrerHost` hanya dinormalisasi ke host dan tidak disimpan. `localDate` = tanggal lokal menurut `APP_TIMEZONE`, `createdAt` UTC. Unique `(visitorSessionHash, localDate)` mencegah double count; duplicate tetap dibalas 202 dengan `deduplicated: true`. Response 202.
+- `GET /api/v1/admin/dashboard/visitors?range=1w|1m` (admin aktif): `bucket: DAY`, `timezone` = `APP_TIMEZONE`, `points[]` berisi `{ date, uniqueVisitors }` 7/30 hari terakhir berakhir hari ini (lokal), `uniqueVisitors = COUNT(DISTINCT visitorSessionHash)` per `localDate`; hari tanpa event = 0. Range lain/kosong → 400.
+- Retention: `pnpm job:visitor-retention` menghapus `VisitEvent` dengan `localDate < cutoff` (bulan kalender `today - VISITOR_RETENTION_MONTHS`, default 13, hari di-clamp). Tidak ada agregat jangka panjang disimpan (MVP).
+

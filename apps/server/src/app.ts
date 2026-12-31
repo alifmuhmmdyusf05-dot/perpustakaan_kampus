@@ -66,6 +66,11 @@ import { createPrismaDashboardStore } from './modules/dashboard/dashboard.prisma
 import type { DashboardStore } from './modules/dashboard/dashboard.repository.js';
 import { mountDashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { createDashboardService, type DashboardService } from './modules/dashboard/dashboard.service.js';
+import { createAnalyticsController } from './modules/analytics/analytics.controller.js';
+import { createPrismaAnalyticsStore } from './modules/analytics/analytics.prisma-store.js';
+import type { AnalyticsStore } from './modules/analytics/analytics.repository.js';
+import { mountAnalyticsRoutes } from './modules/analytics/analytics.routes.js';
+import { createAnalyticsService, type AnalyticsService } from './modules/analytics/analytics.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -88,6 +93,7 @@ export interface CreateAppOptions {
   categoriesService?: CategoriesService;
   loansService?: LoansService;
   dashboardService?: DashboardService;
+  analyticsService?: AnalyticsService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -118,6 +124,7 @@ export function createApp({
   categoriesService,
   loansService,
   dashboardService,
+  analyticsService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -161,6 +168,15 @@ export function createApp({
   const dashboard =
     dashboardService ?? createDashboardService({ store: dashboardStore, timezone: config.timezone });
 
+  const analyticsStore: AnalyticsStore = createPrismaAnalyticsStore(db);
+  const analytics =
+    analyticsService ??
+    createAnalyticsService({
+      store: analyticsStore,
+      hmacSecret: config.analyticsHmacSecret,
+      timezone: config.timezone,
+    });
+
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
   app.use(express.json({ limit: '100kb' }));
@@ -181,6 +197,7 @@ export function createApp({
   mountCategoriesRoutes(api, { security, controller: createCategoriesController(categories) });
   mountLoansRoutes(api, { security, controller: createLoansController(loans) });
   mountDashboardRoutes(api, { security, controller: createDashboardController(dashboard) });
+  mountAnalyticsRoutes(api, { security, controller: createAnalyticsController(analytics) });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
