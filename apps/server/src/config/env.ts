@@ -86,6 +86,16 @@ const envSchema = z
       ),
     SEED_ADMIN_EMAIL: z.string().email().optional(),
     SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
+    // OD-18: admin dengan kewenangan khusus untuk POST /admin/loans/:loanId/correction (allowlist ID).
+    CORRECTION_ADMIN_IDS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0),
+      ),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).default('info'),
   })
   .superRefine((env, ctx) => {
@@ -148,6 +158,7 @@ export interface AppConfig {
     authMax: number;
   };
   seedAdmin: { email: string; password: string } | null;
+  correctionAdminIds: string[];
   coverUrlAllowedHosts: string[];
   logLevel: Env['LOG_LEVEL'];
 }
@@ -205,6 +216,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppConfig {
         ? { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD }
         : null,
     coverUrlAllowedHosts: env.COVER_URL_ALLOWED_HOSTS,
+    correctionAdminIds: env.CORRECTION_ADMIN_IDS,
     logLevel: env.LOG_LEVEL,
   };
 }
