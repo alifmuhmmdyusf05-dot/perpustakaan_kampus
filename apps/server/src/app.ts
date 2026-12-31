@@ -16,6 +16,12 @@ import {
 } from './middleware/auth.js';
 import { createLimiter, createRateLimiters } from './middleware/rate-limit.js';
 import { createApiRouter } from './routes.js';
+import { createPrismaAuthStore } from './modules/auth/auth.prisma-store.js';
+import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
+import { createAuthController } from './modules/auth/auth.controller.js';
+import { mountAuthRoutes } from './modules/auth/auth.routes.js';
+import { createSmtpMailer } from './infrastructure/email/mailer.js';
+import { getPrismaClient } from './infrastructure/database/client.js';
 
 export interface SecurityContext {
   config: AppConfig;
@@ -27,6 +33,7 @@ export interface CreateAppOptions {
   config: AppConfig;
   logger?: Logger;
   authUsers?: AuthUserLookup;
+  authService?: AuthService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -48,11 +55,20 @@ export function createApp({
   config,
   logger = createLogger(config.logLevel),
   authUsers = createPrismaAuthUserLookup(config.databaseUrl),
+  authService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
   const security = createSecurityContext(config, authUsers);
+  const service =
+    authService ??
+    createAuthService({
+      config,
+      store: createPrismaAuthStore(getPrismaClient(config.databaseUrl)),
+      mailer: createSmtpMailer(config, logger),
+    });
+  const authController = createAuthController(config, service);
 
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
@@ -65,6 +81,7 @@ export function createApp({
   const api = express.Router();
   api.use(createLimiter(config, config.rateLimit.publicMax));
   api.use(createApiRouter(security));
+  mountAuthRoutes(api, { security, controller: authController });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
