@@ -61,6 +61,11 @@ import { createPrismaLoansStore } from './modules/loans/loans.prisma-store.js';
 import type { LoansStore } from './modules/loans/loans.repository.js';
 import { mountLoansRoutes } from './modules/loans/loans.routes.js';
 import { createLoansService, type LoansService } from './modules/loans/loans.service.js';
+import { createDashboardController } from './modules/dashboard/dashboard.controller.js';
+import { createPrismaDashboardStore } from './modules/dashboard/dashboard.prisma-store.js';
+import type { DashboardStore } from './modules/dashboard/dashboard.repository.js';
+import { mountDashboardRoutes } from './modules/dashboard/dashboard.routes.js';
+import { createDashboardService, type DashboardService } from './modules/dashboard/dashboard.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -82,6 +87,7 @@ export interface CreateAppOptions {
   booksService?: BooksService;
   categoriesService?: CategoriesService;
   loansService?: LoansService;
+  dashboardService?: DashboardService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -111,6 +117,7 @@ export function createApp({
   booksService,
   categoriesService,
   loansService,
+  dashboardService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -150,6 +157,10 @@ export function createApp({
           ?.fullName ?? null,
     });
 
+  const dashboardStore: DashboardStore = createPrismaDashboardStore(db);
+  const dashboard =
+    dashboardService ?? createDashboardService({ store: dashboardStore, timezone: config.timezone });
+
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
   app.use(express.json({ limit: '100kb' }));
@@ -169,6 +180,7 @@ export function createApp({
   mountBooksRoutes(api, { security, controller: createBooksController(books) });
   mountCategoriesRoutes(api, { security, controller: createCategoriesController(categories) });
   mountLoansRoutes(api, { security, controller: createLoansController(loans) });
+  mountDashboardRoutes(api, { security, controller: createDashboardController(dashboard) });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
