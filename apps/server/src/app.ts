@@ -48,6 +48,14 @@ import { createPrismaBooksStore } from './modules/books/books.prisma-store.js';
 import type { BooksStore } from './modules/books/books.repository.js';
 import { mountBooksRoutes } from './modules/books/books.routes.js';
 import { createBooksService, type BooksService } from './modules/books/books.service.js';
+import { createCategoriesController } from './modules/categories/categories.controller.js';
+import { createPrismaCategoriesStore } from './modules/categories/categories.prisma-store.js';
+import type { CategoriesStore } from './modules/categories/categories.repository.js';
+import { mountCategoriesRoutes } from './modules/categories/categories.routes.js';
+import {
+  createCategoriesService,
+  type CategoriesService,
+} from './modules/categories/categories.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -67,6 +75,7 @@ export interface CreateAppOptions {
   membersService?: MembersService;
   catalogService?: CatalogService;
   booksService?: BooksService;
+  categoriesService?: CategoriesService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -94,6 +103,7 @@ export function createApp({
   membersService,
   catalogService,
   booksService,
+  categoriesService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -120,6 +130,8 @@ export function createApp({
   const catalog = catalogService ?? createCatalogService({ store: catalogStore });
   const booksStore: BooksStore = createPrismaBooksStore(db);
   const books = booksService ?? createBooksService({ store: booksStore });
+  const categoriesStore: CategoriesStore = createPrismaCategoriesStore(db);
+  const categories = categoriesService ?? createCategoriesService({ store: categoriesStore });
 
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
@@ -138,6 +150,7 @@ export function createApp({
   mountMembersRoutes(api, { security, controller: createMembersController(members) });
   mountCatalogRoutes(api, createCatalogController(catalog));
   mountBooksRoutes(api, { security, controller: createBooksController(books) });
+  mountCategoriesRoutes(api, { security, controller: createCategoriesController(categories) });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 

@@ -20,6 +20,16 @@ Schema ada di `src/config/env.ts`. Nama variabel mengikuti `.env.example` di roo
 
 Keputusan default: refresh session 14 hari (`REFRESH_TOKEN_TTL_DAYS`), access token 900 detik (`ACCESS_TOKEN_TTL_SECONDS`), rate limit publik 120/menit dan auth 10/menit.
 
+## Admin kategori (`/admin/categories`)
+
+Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')`. Semua mutasi menulis `AuditLog` (actor, entity, before/after, `requestId`).
+
+- `GET /api/v1/admin/categories`: mencakup kategori aktif dan nonaktif; query `q` (OR: name/slug/description), `isActive=true|false`, `sort` `name|slug|createdAt|updatedAt` (default `name`), `order` (default `asc`), `page`, `limit`. Item memuat `id, name, slug, description, isActive, createdAt, updatedAt, bookCount` (jumlah relasi BookCategory).
+- `POST /api/v1/admin/categories`: `name` wajib (1..100), `slug` opsional (bila kosong dibentuk dari `name`, huruf kecil + tanda hubung tunggal, max 120), `description` nullable (max 500), `isActive` default `true`. Slug unik → 409 `CONFLICT`. BookCategory tidak tersentuh. Response 201, audit `CATEGORY_CREATED`.
+- `PATCH /api/v1/admin/categories/:categoryId`: allowlist `name`, `slug`, `description`, `isActive` (unknown key 400). Rename tidak mengubah slug otomatis. Slug baru harus unik → 409. Relasi BookCategory tidak dihapus. Audit `CATEGORY_UPDATED` (before/after).
+- `POST /api/v1/admin/categories/:categoryId/archive`: `isActive=false`, tanpa hard delete; kategori sudah nonaktif → 409 `CONFLICT`; unknown → 404. Relasi BookCategory dan snapshot `Loan.bookCategoryIdSnapshot`/`bookCategoryNameSnapshot` tidak berubah. Audit `CATEGORY_ARCHIVED`.
+- Dampak publik: kategori nonaktif tidak muncul di `GET /public/categories` dan tidak muncul di `categories` item buku publik; buku tetap tampil di katalog publik (tidak ikut hilang).
+
 ## Admin buku & eksemplar (`/admin/books`, `/admin/copies`)
 
 Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')`. Semua mutasi menulis `AuditLog` (actor, entity, before/after, `requestId`).
