@@ -1,11 +1,19 @@
 import { randomBytes } from 'node:crypto';
-import { AppError, ERROR_CODES } from '../../common/errors/app-error.js';
+import { AppError, ERROR_CODES, invalidState } from '../../common/errors/app-error.js';
+import {
+  addMoney,
+  moneyGt,
+  remainingDamageFine,
+  subMoney,
+} from './loans.domain.js';
 import type { Database } from '../../infrastructure/database/client.js';
 import type { Prisma } from '../../infrastructure/database/generated/client.js';
 import { lockBookCopy, lockLoan, withTransaction } from '../../infrastructure/database/transaction.js';
 import type {
   CheckoutSnapshot,
   CheckoutWrite,
+  CorrectionWrite,
+  DispensationWrite,
   IdempotencyRecord,
   LoanListFilter,
   LoanView,
@@ -367,6 +375,156 @@ export function createPrismaLoansStore(db: Database): LoansStore {
               lateDays: input.lateDays,
               totalFineAmount: input.totalFineAmount,
             },
+            requestId: input.actor.requestId,
+          },
+        });
+        return toView(row);
+      });
+    },
+
+    async dispense(input: DispensationWrite): Promise<LoanView> {
+      return withTransaction(db, async (tx) => {
+        await lockLoan(tx, input.loanId);
+        const loan = await tx.loan.findUniqueOrThrow({
+          where: { id: input.loanId },
+          select: {
+            status: true,
+            lateFineAmount: true,
+            damageFineBeforeDispensation: true,
+            damageFineAmount: true,
+          },
+        });
+        // Hitung ulang di dalam lock: request lain bisa saja sudah menyetujui dispensasi.
+        const approvedTotal = await tx.dispensation.aggregate({
+          where: { loanId: input.loanId, status: 'APPROVED' },
+          _sum: { approvedAmount: true },
+        });
+        const before = loan.damageFineBeforeDispensation.toFixed(2);
+        const alreadyApproved = (approvedTotal._sum.approvedAmount ?? 0).toFixed(2);
+        const eligible = subMoney(before, alreadyApproved);
+        if (input.status === 'APPROVED' && moneyGt(input.approvedAmount, eligible)) {
+          throw invalidState('waivedAmount melebihi denda kerusakan yang dapat dibebaskan.');
+        }
+        const totalApproved = addMoney(alreadyApproved, input.approvedAmount);
+        const newDamage = remainingDamageFine(before, totalApproved);
+        const newTotal = addMoney(loan.lateFineAmount.toFixed(2), newDamage);
+        await tx.dispensation.create({
+          data: {
+            id: input.id,
+            loanId: input.loanId,
+            status: input.status,
+            reason: input.reason,
+            requestedAmount: input.requestedAmount,
+            approvedAmount: input.approvedAmount,
+            approvedByAdminId: input.actor.id,
+            decidedAt: input.decidedAt,
+          },
+        });
+        const row = await tx.loan.update({
+          where: { id: input.loanId },
+          data: {
+            dispensationStatus: input.status,
+            damageFineAmount: newDamage,
+            totalFineAmount: newTotal,
+          },
+          select: loanSelect,
+        });
+        await tx.auditLog.create({
+          data: {
+            id: input.auditId,
+            actorUserId: input.actor.id,
+            actorType: 'USER',
+            actorRole: input.actor.role,
+            action:
+              input.status === 'APPROVED'
+                ? 'LOAN_DISPENSATION_APPROVED'
+                : 'LOAN_DISPENSATION_REJECTED',
+            entityType: 'Loan',
+            entityId: input.loanId,
+            beforeJson: {
+              dispensationStatus: null,
+              damageFineBeforeDispensation: before,
+              damageFineAmount: loan.damageFineAmount.toFixed(2),
+              totalFineAmount: addMoney(loan.lateFineAmount.toFixed(2), loan.damageFineAmount.toFixed(2)),
+              totalApprovedBefore: alreadyApproved,
+            },
+            afterJson: {
+              dispensationStatus: input.status,
+              dispensationId: input.id,
+              requestedAmount: input.requestedAmount,
+              approvedAmount: input.approvedAmount,
+              totalApprovedAmount: totalApproved,
+              damageFineAmount: newDamage,
+              totalFineAmount: newTotal,
+            },
+            reason: input.reason,
+            requestId: input.actor.requestId,
+          },
+        });
+        return toView(row);
+      });
+    },
+
+    async correctLostReplacementToFine(input: CorrectionWrite): Promise<LoanView> {
+      return withTransaction(db, async (tx) => {
+        await lockLoan(tx, input.loanId);
+        const loan = await tx.loan.findUniqueOrThrow({
+          where: { id: input.loanId },
+          select: {
+            status: true,
+            returnCondition: true,
+            lostResolution: true,
+            lateFineAmount: true,
+            damageFineBeforeDispensation: true,
+            damageFineAmount: true,
+            totalFineAmount: true,
+          },
+        });
+        if (
+          loan.status !== 'RETURNED' ||
+          loan.returnCondition !== 'LOST' ||
+          loan.lostResolution !== 'REPLACEMENT'
+        ) {
+          throw invalidState('Koreksi hanya berlaku untuk LOST dengan resolusi REPLACEMENT.');
+        }
+        const approvedTotal = await tx.dispensation.aggregate({
+          where: { loanId: input.loanId, status: 'APPROVED' },
+          _sum: { approvedAmount: true },
+        });
+        const before = loan.damageFineBeforeDispensation.toFixed(2);
+        const alreadyApproved = (approvedTotal._sum.approvedAmount ?? 0).toFixed(2);
+        const newDamage = remainingDamageFine(before, alreadyApproved);
+        const newTotal = addMoney(loan.lateFineAmount.toFixed(2), newDamage);
+        const row = await tx.loan.update({
+          where: { id: input.loanId },
+          data: {
+            lostResolution: 'FINE',
+            damageFineAmount: newDamage,
+            totalFineAmount: newTotal,
+          },
+          select: loanSelect,
+        });
+        await tx.auditLog.create({
+          data: {
+            id: input.auditId,
+            actorUserId: input.actor.id,
+            actorType: 'USER',
+            actorRole: input.actor.role,
+            action: 'LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE',
+            entityType: 'Loan',
+            entityId: input.loanId,
+            beforeJson: {
+              lostResolution: 'REPLACEMENT',
+              damageFineBeforeDispensation: before,
+              damageFineAmount: loan.damageFineAmount.toFixed(2),
+              totalFineAmount: loan.totalFineAmount.toFixed(2),
+            },
+            afterJson: {
+              lostResolution: 'FINE',
+              damageFineAmount: newDamage,
+              totalFineAmount: newTotal,
+            },
+            reason: input.reason,
             requestId: input.actor.requestId,
           },
         });

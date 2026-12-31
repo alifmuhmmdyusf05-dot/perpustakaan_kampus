@@ -5,6 +5,8 @@ import type { AuditActor } from './loans.repository.js';
 import type {
   AdminLoansQuery,
   CheckoutBody,
+  CorrectionBody,
+  DispensationBody,
   LoanParams,
   MyLoansQuery,
   ReturnBody,
@@ -77,6 +79,18 @@ export function createLoansController(service: LoansService) {
         res,
         await service.returnLoan(loanId, body, adminActor(req, res), idempotencyKeyOf(req)),
       );
+    },
+
+    async dispensation(req: Request, res: Response): Promise<void> {
+      const { loanId } = req.valid?.params as LoanParams;
+      const body = req.valid?.body as DispensationBody;
+      sendData(res, await service.dispensation(loanId, body, adminActor(req, res)));
+    },
+
+    async correction(req: Request, res: Response): Promise<void> {
+      const { loanId } = req.valid?.params as LoanParams;
+      const body = req.valid?.body as CorrectionBody;
+      sendData(res, await service.correctLoan(loanId, body, adminActor(req, res)));
     },
   };
 }

@@ -3,12 +3,20 @@ import { effectiveStatus, toLocalDateString } from '../modules/loans/loans.domai
 import type {
   CheckoutSnapshot,
   CheckoutWrite,
+  CorrectionWrite,
+  DispensationWrite,
   IdempotencyRecord,
   LoanListFilter,
   LoanView,
   LoansStore,
   ReturnWrite,
 } from '../modules/loans/loans.repository.js';
+import {
+  addMoney,
+  moneyGt,
+  remainingDamageFine,
+  subMoney,
+} from '../modules/loans/loans.domain.js';
 
 const effectiveStatusOf = (loan: LoanView, today: string) =>
   effectiveStatus({
@@ -46,7 +54,8 @@ export interface FakeLoansStore extends LoansStore {
   copies: Map<string, FakeCopyState>;
   loans: Map<string, LoanView>;
   idempotency: Map<string, IdempotencyRecord>;
-  audits: { action: string; entityId: string; actorUserId: string; requestId: string }[];
+  dispensations: DispensationWrite[];
+  audits: { action: string; entityId: string; actorUserId: string; requestId: string; reason?: string | null }[];
   reconciles: string[];
 }
 
@@ -55,6 +64,7 @@ export function createFakeLoansStore(): FakeLoansStore {
   const copies = new Map<string, FakeCopyState>();
   const loans = new Map<string, LoanView>();
   const idempotency = new Map<string, IdempotencyRecord>();
+  const dispensations: DispensationWrite[] = [];
   const audits: FakeLoansStore['audits'] = [];
   const reconciles: string[] = [];
 
@@ -63,6 +73,7 @@ export function createFakeLoansStore(): FakeLoansStore {
     copies,
     loans,
     idempotency,
+    dispensations,
     audits,
     reconciles,
 
@@ -233,6 +244,66 @@ export function createFakeLoansStore(): FakeLoansStore {
         entityId: input.loanId,
         actorUserId: input.actor.id,
         requestId: input.actor.requestId,
+      });
+      return { ...updated };
+    },
+
+    async dispense(input: DispensationWrite) {
+      const loan = loans.get(input.loanId);
+      if (!loan) throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Pinjaman tidak ditemukan.');
+      const approvedTotal = dispensations
+        .filter((d) => d.loanId === input.loanId && d.status === 'APPROVED')
+        .reduce((sum, d) => addMoney(sum, d.approvedAmount), '0.00');
+      const before = loan.damageFineBeforeDispensation;
+      const eligible = subMoney(before, approvedTotal);
+      if (input.status === 'APPROVED' && moneyGt(input.approvedAmount, eligible)) {
+        throw new AppError(422, ERROR_CODES.INVALID_STATE, 'waivedAmount melebihi denda kerusakan yang dapat dibebaskan.');
+      }
+      const newDamage = remainingDamageFine(before, addMoney(approvedTotal, input.approvedAmount));
+      const newTotal = addMoney(loan.lateFineAmount, newDamage);
+      dispensations.push({ ...input });
+      const updated: LoanView = {
+        ...loan,
+        dispensationStatus: input.status,
+        damageFineAmount: newDamage,
+        totalFineAmount: newTotal,
+      };
+      loans.set(updated.id, updated);
+      audits.push({
+        action:
+          input.status === 'APPROVED' ? 'LOAN_DISPENSATION_APPROVED' : 'LOAN_DISPENSATION_REJECTED',
+        entityId: input.loanId,
+        actorUserId: input.actor.id,
+        requestId: input.actor.requestId,
+        reason: input.reason,
+      });
+      return { ...updated };
+    },
+
+    async correctLostReplacementToFine(input: CorrectionWrite) {
+      const loan = loans.get(input.loanId);
+      if (!loan) throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Pinjaman tidak ditemukan.');
+      if (loan.returnCondition !== 'LOST' || loan.lostResolution !== 'REPLACEMENT') {
+        throw new AppError(422, ERROR_CODES.INVALID_STATE, 'Koreksi hanya berlaku untuk LOST dengan resolusi REPLACEMENT.');
+      }
+      const approvedTotal = dispensations
+        .filter((d) => d.loanId === input.loanId && d.status === 'APPROVED')
+        .reduce((sum, d) => addMoney(sum, d.approvedAmount), '0.00');
+      const newDamage = remainingDamageFine(loan.damageFineBeforeDispensation, approvedTotal);
+      const newTotal = addMoney(loan.lateFineAmount, newDamage);
+      const updated: LoanView = {
+        ...loan,
+        lostResolution: 'FINE',
+        damageFineAmount: newDamage,
+        totalFineAmount: newTotal,
+      };
+      loans.set(updated.id, updated);
+      audits.push({
+        action: 'LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE',
+        entityId: input.loanId,
+        actorUserId: input.actor.id,
+        requestId: input.actor.requestId,
+        reason: input.reason,
       });
       return { ...updated };
     },

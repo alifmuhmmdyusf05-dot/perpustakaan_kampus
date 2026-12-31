@@ -11,7 +11,10 @@ import {
   computeLateDays,
   damageFine,
   effectiveStatus,
+  isDispensableLoan,
   lateFine,
+  moneyGt,
+  replacementDueDate,
   toLocalDateString,
   type NonLostCondition,
 } from './loans.domain.js';
@@ -19,6 +22,8 @@ import type { AuditActor, LoanListFilter, LoanView, LoansStore } from './loans.r
 import type {
   AdminLoansQuery,
   CheckoutBody,
+  CorrectionBody,
+  DispensationBody,
   MyLoansQuery,
   ReturnBody,
 } from './loans.schema.js';
@@ -74,6 +79,33 @@ export interface ReturnResponse {
   damageFineAmount: string;
   totalFineAmount: string;
   dispensationStatus: 'APPROVED' | 'REJECTED' | null;
+}
+
+export interface DispensationResponse {
+  loanId: string;
+  dispensationStatus: 'APPROVED' | 'REJECTED';
+  dispensation: {
+    id: string;
+    status: 'APPROVED' | 'REJECTED';
+    reason: string;
+    requestedAmount: string;
+    approvedAmount: string;
+    approvedByAdminId: string;
+    decidedAt: Date;
+  };
+  lateFineAmount: string;
+  damageFineBeforeDispensation: string;
+  damageFineAmount: string;
+  totalFineAmount: string;
+}
+
+export interface CorrectionResponse {
+  loanId: string;
+  type: 'LOST_REPLACEMENT_TO_FINE';
+  lostResolution: string | null;
+  damageFineBeforeDispensation: string;
+  damageFineAmount: string;
+  totalFineAmount: string;
 }
 
 function toResponse(loan: LoanView, today: string): LoanResponse {
@@ -405,6 +437,88 @@ export function createLoansService({
     });
   }
 
+  async function dispensation(
+    loanId: string,
+    body: DispensationBody,
+    actor: AuditActor,
+  ): Promise<DispensationResponse> {
+    const loan = await store.findLoanById(loanId);
+    if (!loan) throw notFound('Pinjaman tidak ditemukan.');
+    if (!isDispensableLoan(loan)) {
+      throw invalidState('Dispensasi hanya untuk pinjaman RETURNED dengan denda kerusakan positif.');
+    }
+    const eligible = loan.damageFineAmount;
+    const requested = body.waivedAmount === undefined ? eligible : normalizeMoney(body.waivedAmount);
+    const status = body.approved ? 'APPROVED' : 'REJECTED';
+    const approvedAmount = body.approved ? requested : '0.00';
+    if (body.approved && moneyGt(approvedAmount, eligible)) {
+      throw invalidState('waivedAmount melebihi denda kerusakan yang dapat dibebaskan.');
+    }
+    const decidedAt = now();
+    const id = newId('dsp');
+    const updated = await store.dispense({
+      id,
+      loanId,
+      status,
+      reason: body.reason,
+      requestedAmount: requested,
+      approvedAmount,
+      decidedAt,
+      auditId: newId('aud'),
+      actor,
+    });
+    return {
+      loanId: updated.id,
+      dispensationStatus: status,
+      dispensation: {
+        id,
+        status,
+        reason: body.reason,
+        requestedAmount: requested,
+        approvedAmount,
+        approvedByAdminId: actor.id,
+        decidedAt,
+      },
+      lateFineAmount: updated.lateFineAmount,
+      damageFineBeforeDispensation: updated.damageFineBeforeDispensation,
+      damageFineAmount: updated.damageFineAmount,
+      totalFineAmount: updated.totalFineAmount,
+    };
+  }
+
+  async function correctLoan(
+    loanId: string,
+    body: CorrectionBody,
+    actor: AuditActor,
+  ): Promise<CorrectionResponse> {
+    const loan = await store.findLoanById(loanId);
+    if (!loan) throw notFound('Pinjaman tidak ditemukan.');
+    if (loan.returnCondition !== 'LOST' || loan.lostResolution !== 'REPLACEMENT') {
+      throw invalidState('Koreksi hanya berlaku untuk LOST dengan resolusi REPLACEMENT.');
+    }
+    const returnedLocalDate = loan.returnedLocalDate
+      ? toLocalDateString(loan.returnedLocalDate)
+      : null;
+    // Batas 30 hari kalender sejak returnedLocalDate; belum lewat batas -> belum boleh dikonversi.
+    if (returnedLocalDate === null || todayLocal() <= replacementDueDate(returnedLocalDate)) {
+      throw invalidState('Penggantian belum melewati batas 30 hari kalender.');
+    }
+    const updated = await store.correctLostReplacementToFine({
+      loanId,
+      reason: body.reason,
+      auditId: newId('aud'),
+      actor,
+    });
+    return {
+      loanId: updated.id,
+      type: 'LOST_REPLACEMENT_TO_FINE',
+      lostResolution: updated.lostResolution,
+      damageFineBeforeDispensation: updated.damageFineBeforeDispensation,
+      damageFineAmount: updated.damageFineAmount,
+      totalFineAmount: updated.totalFineAmount,
+    };
+  }
+
   return {
     listMyLoans,
     getMyLoan,
@@ -413,7 +527,15 @@ export function createLoansService({
     todayLoans,
     checkout,
     returnLoan,
+    dispensation,
+    correctLoan,
   };
+}
+
+// Normalisasi nominal "25000" / "25000.5" -> "25000.00" / "25000.50".
+function normalizeMoney(value: string): string {
+  const [whole = '0', frac = ''] = value.split('.');
+  return `${whole}.${(frac + '00').slice(0, 2)}`;
 }
 
 // Kode transaksi tidak mudah ditebak: prefix tanggal + 16 byte acak base32.

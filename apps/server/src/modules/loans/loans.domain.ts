@@ -1,6 +1,11 @@
 import { addCalendarDays, diffCalendarDays } from '../../common/utils/date.js';
 import { multiplyToRupiah } from '../../common/utils/money.js';
-import type { CopyStatus, LoanStatus, ReturnCondition } from '../../infrastructure/database/generated/enums.js';
+import type {
+  CopyStatus,
+  LoanStatus,
+  LostResolution,
+  ReturnCondition,
+} from '../../infrastructure/database/generated/enums.js';
 
 export const MAHASISWA_LOAN_DAYS = 14;
 export const LATE_FINE_PER_DAY = '2000.00';
@@ -66,14 +71,63 @@ export function rupiah(value: string): string {
   return `${value}.00`;
 }
 
-export function addMoney(a: string, b: string): string {
-  const toCents = (value: string): bigint => {
-    const [whole = '0', frac = ''] = value.split('.');
-    return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
-  };
-  const cents = toCents(a) + toCents(b);
+export function toCents(value: string): bigint {
+  const [whole = '0', frac = ''] = value.split('.');
+  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+}
+
+export function centsToMoney(cents: bigint): string {
   const frac = cents % 100n;
   return `${cents / 100n}.${frac.toString().padStart(2, '0')}`;
+}
+
+export function addMoney(a: string, b: string): string {
+  return centsToMoney(toCents(a) + toCents(b));
+}
+
+// Selisih nominal; pemanggil wajib memastikan a >= b (ceiling denda dicek di service).
+export function subMoney(a: string, b: string): string {
+  const cents = toCents(a) - toCents(b);
+  if (cents < 0n) throw new RangeError(`Selisih nominal negatif: ${a} - ${b}`);
+  return centsToMoney(cents);
+}
+
+export function moneyGt(a: string, b: string): boolean {
+  return toCents(a) > toCents(b);
+}
+
+// Denda kerusakan efektif = before - total approved, tidak pernah negatif.
+export function remainingDamageFine(before: string, approvedTotal: string): string {
+  const cents = toCents(before) - toCents(approvedTotal);
+  return centsToMoney(cents < 0n ? 0n : cents);
+}
+
+// Kondisi yang boleh menghasilkan dispensasi; LOST hanya bila resolution FINE.
+export const DISPENSABLE_CONDITIONS: ReturnCondition[] = [
+  'LIGHT_3',
+  'MODERATE_1',
+  'MODERATE_2',
+  'SEVERE',
+  'LOST',
+];
+
+export function isDispensableLoan(loan: {
+  status: LoanStatus;
+  returnCondition: ReturnCondition | null;
+  lostResolution: LostResolution | null;
+  damageFineBeforeDispensation: string;
+}): boolean {
+  if (loan.status !== 'RETURNED' || loan.returnCondition === null) return false;
+  if (!DISPENSABLE_CONDITIONS.includes(loan.returnCondition)) return false;
+  if (loan.returnCondition === 'LOST' && loan.lostResolution !== 'FINE') return false;
+  return moneyGt(loan.damageFineBeforeDispensation, '0.00');
+}
+
+// Batas penggantian buku LOST+REPLACEMENT (hari kalender sejak returnedLocalDate).
+export const REPLACEMENT_WINDOW_DAYS = 30;
+
+export function replacementDueDate(returnedLocalDate: string): string {
+  return addCalendarDays(returnedLocalDate, REPLACEMENT_WINDOW_DAYS);
 }
 
 // ROUND_HALF_UP(price x rate) ke rupiah, tanpa floating point.

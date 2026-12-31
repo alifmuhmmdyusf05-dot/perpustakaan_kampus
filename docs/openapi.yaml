@@ -409,6 +409,31 @@ paths:
       responses:
         '200': { description: Keputusan dispensasi tersimpan dan diaudit }
         '422': { description: Tidak ada denda kerusakan yang dapat didispensasi }
+  /admin/loans/{loanId}/correction:
+    post:
+      tags: [Admin Loans]
+      summary: Koreksi administratif (OD-18: hanya LOST+REPLACEMENT lewat 30 hari -> FINE)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: loanId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, reason]
+              additionalProperties: false
+              properties:
+                type: { type: string, enum: [LOST_REPLACEMENT_TO_FINE] }
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200': { description: Koreksi tersimpan dan diaudit }
+        '403': { description: Admin tidak ada di allowlist CORRECTION_ADMIN_IDS }
+        '422': { description: State asal bukan LOST+REPLACEMENT atau belum lewat 30 hari }
 components:
   securitySchemes:
     bearerAuth:

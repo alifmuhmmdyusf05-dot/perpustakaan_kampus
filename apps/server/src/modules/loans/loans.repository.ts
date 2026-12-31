@@ -129,6 +129,36 @@ export interface ReturnWrite {
   actor: AuditActor;
 }
 
+export interface DispensationWrite {
+  id: string;
+  loanId: string;
+  status: DispensationStatus;
+  reason: string;
+  requestedAmount: string;
+  approvedAmount: string;
+  decidedAt: Date;
+  auditId: string;
+  actor: AuditActor;
+}
+
+export interface CorrectionWrite {
+  loanId: string;
+  reason: string;
+  auditId: string;
+  actor: AuditActor;
+}
+
+export interface DispensationHistoryItem {
+  id: string;
+  status: DispensationStatus;
+  reason: string;
+  requestedAmount: string;
+  approvedAmount: string;
+  approvedByAdminId: string;
+  createdAt: Date;
+  decidedAt: Date | null;
+}
+
 export interface IdempotencyRecord {
   scope: string;
   key: string;
@@ -147,6 +177,8 @@ export interface LoansStore {
   ): Promise<CheckoutSnapshot | null>;
   checkout(input: CheckoutWrite): Promise<LoanView>;
   returnLoan(input: ReturnWrite): Promise<LoanView>;
+  dispense(input: DispensationWrite): Promise<LoanView>;
+  correctLostReplacementToFine(input: CorrectionWrite): Promise<LoanView>;
   reconcileOverdue(today: string): Promise<number>;
   findIdempotency(scope: string, key: string): Promise<IdempotencyRecord | null>;
   saveIdempotency(record: IdempotencyRecord): Promise<void>;

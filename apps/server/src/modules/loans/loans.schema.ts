@@ -72,7 +72,27 @@ export const returnBodySchema = z.strictObject({
   lostResolution: z.enum(['FINE', 'REPLACEMENT']).optional(),
 });
 
+// Dispensasi: client tidak boleh mengirim approverId/amount final; nominal dihitung server.
+export const dispensationBodySchema = z.strictObject({
+  approved: z.boolean(),
+  reason: z.string().trim().min(1, 'Alasan wajib diisi.').max(1000),
+  waivedAmount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, 'waivedAmount harus nominal IDR dengan maksimal 2 desimal.')
+    .optional(),
+});
+
+// Koreksi administratif: hanya action yang sudah ditentukan formal (OD-18).
+// Client tidak boleh mengirim damageRate/damageFineAmount/totalFineAmount.
+export const correctionBodySchema = z.strictObject({
+  type: z.literal('LOST_REPLACEMENT_TO_FINE'),
+  reason: z.string().trim().min(1, 'Alasan wajib diisi.').max(1000),
+});
+
 export type MyLoansQuery = z.infer<typeof myLoansQuerySchema>;
+export type DispensationBody = z.infer<typeof dispensationBodySchema>;
+export type CorrectionBody = z.infer<typeof correctionBodySchema>;
 export type AdminLoansQuery = z.infer<typeof adminLoansQuerySchema>;
 export type LoanParams = z.infer<typeof loanParamsSchema>;
 export type CheckoutBody = z.infer<typeof checkoutBodySchema>;
