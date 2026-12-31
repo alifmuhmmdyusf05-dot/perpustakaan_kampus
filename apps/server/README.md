@@ -20,6 +20,19 @@ Schema ada di `src/config/env.ts`. Nama variabel mengikuti `.env.example` di roo
 
 Keputusan default: refresh session 14 hari (`REFRESH_TOKEN_TTL_DAYS`), access token 900 detik (`ACCESS_TOKEN_TTL_SECONDS`), rate limit publik 120/menit dan auth 10/menit.
 
+## Admin buku & eksemplar (`/admin/books`, `/admin/copies`)
+
+Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')`. Semua mutasi menulis `AuditLog` (actor, entity, before/after, `requestId`).
+
+- `GET /api/v1/admin/books`: termasuk buku aktif dan arsip; query `q` (OR: title/isbn/publisher), `categoryId`, `isActive=true|false`, `sort` `title|createdAt|updatedAt|publishedYear` (default `updatedAt`), `order`, `page`, `limit`. Item memuat `price` (string desimal), `isActive`, `archivedAt`, `categories[{id,name,isActive}]`, `copyCounts { total, AVAILABLE, BORROWED, REPAIR, LOST, ARCHIVED }`, `borrowCount` (lifetime Loan per `bookIdSnapshot`).
+- `POST /api/v1/admin/books`: `title` wajib, `authors` array string nonblank, `isbn` nullable dinormalisasi (10/13 digit, unik → 409), `price` string DECIMAL(12,2) non-negatif, `coverUrl` https + host allowlist config, `categoryIds` harus kategori valid & aktif (400 bila tidak). Book + BookCategory + audit `BOOK_CREATED` dalam satu transaksi. Response 201.
+- `GET /api/v1/admin/books/:bookId`: metadata + ringkasan copies; tidak ada data pinjaman pribadi.
+- `PATCH /api/v1/admin/books/:bookId`: allowlist field (unknown key ditolak 400). Update relasi kategori atomik (deleteMany `notIn` + createMany `skipDuplicates`). Perubahan harga tidak menyentuh `Loan.bookPriceAtCheckout` lama.
+- `POST /api/v1/admin/books/:bookId/archive`: `isActive=false`, `archivedAt=now`, audit `BOOK_ARCHIVED`. Keputusan OD-20: ditolak 422 `INVALID_STATE` bila masih ada eksemplar `BORROWED`; buku sudah arsip → 409. Tidak pernah hard-delete; Loan/BookCopy aktif tidak disentuh.
+- `GET /api/v1/admin/books/:bookId/copies`: semua eksemplar (semua status) urut `inventoryCode asc`, lalu `id asc`; memuat `inventoryCode`, `acquiredAt`, `conditionNote`, `archivedAt`, `hasActiveLoan`; tanpa PII peminjam.
+- `POST /api/v1/admin/books/:bookId/copies`: body `{ inventoryCode, conditionNote?, acquiredAt? (YYYY-MM-DD) }`; buku harus aktif/non-arsip (422), `inventoryCode` unik (409), status default `AVAILABLE`, audit `BOOK_COPY_CREATED`, response 201.
+- `PATCH /api/v1/admin/copies/:copyId`: hanya `inventoryCode`, `status`, `conditionNote`; `inventoryCode` tetap unik (409); audit `BOOK_COPY_UPDATED`. Matriks transisi (OD-20, keputusan implementasi awal, status sama selalu boleh): `AVAILABLE → REPAIR|LOST|ARCHIVED`, `REPAIR → AVAILABLE|LOST|ARCHIVED`, `LOST → ARCHIVED`, `ARCHIVED → (none)`, `BORROWED → (none)`. Eksemplar dengan loan aktif (`BORROWED`/`OVERDUE`) tidak dapat diubah statusnya di endpoint ini; checkout/return tetap satu-satunya jalur perubahan status terkait loan. `LOST`/`ARCHIVED → AVAILABLE` ditolak 422 (butuh proses koreksi yang disetujui). `ARCHIVED` mengisi `archivedAt`.
+
 ## Katalog publik (`/public/books`, `/public/categories`)
 
 Tanpa auth. Semua route publik di bawah rate limit publik global.
