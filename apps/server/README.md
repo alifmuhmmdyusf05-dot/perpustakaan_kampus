@@ -20,6 +20,26 @@ Schema ada di `src/config/env.ts`. Nama variabel mengikuti `.env.example` di roo
 
 Keputusan default: refresh session 14 hari (`REFRESH_TOKEN_TTL_DAYS`), access token 900 detik (`ACCESS_TOKEN_TTL_SECONDS`), rate limit publik 120/menit dan auth 10/menit.
 
+## Pinjaman (`/me/loans`, `/admin/loans`)
+
+Aturan domain (semua dihitung server; client tidak boleh mengirim `dueDate`, harga, role, atau denda):
+- Mahasiswa: `dueDate = borrowedLocalDate + 14 hari kalender`; tanggal `dueDate` masih bebas denda; `OVERDUE` mulai tanggal lokal setelah `dueDate`; `lateDays = max(0, returnLocalDate - dueDate)`; `lateFineAmount = lateDays × Rp2.000`.
+- Dosen: `dueDate = null`, tidak pernah `OVERDUE`, `lateFineAmount = 0`.
+- `borrowedLocalDate`/`returnedLocalDate` memakai `APP_TIMEZONE`.
+- Damage rate: `GOOD|LIGHT_1|LIGHT_2` 0%, `LIGHT_3` 5%, `MODERATE_1` 10%, `MODERATE_2` 20%, `SEVERE` 50%, `LOST` 60%. `damageFineBeforeDispensation = ROUND_HALF_UP(bookPriceAtCheckout × rate)` dari snapshot checkout (harga katalog saat ini diabaikan).
+- Copy setelah return: `GOOD|LIGHT_1|LIGHT_2 → AVAILABLE`, `LIGHT_3|MODERATE_1|MODERATE_2|SEVERE → REPAIR`; admin boleh override `copyNextStatus` ke `AVAILABLE|REPAIR` (allowlist) untuk non-LOST. `LOST → LOST` selalu; `copyNextStatus` untuk `LOST` ditolak 422.
+- `LOST + FINE` mengenakan 60%; `LOST + REPLACEMENT` → `damageFineAmount = 0` (tidak keduanya).
+- Status efektif `OVERDUE` direkonsiliasi saat query (`reconcileOverdue`) dan tersimpan; `RETURNED` tidak pernah diubah kembali; dosen tidak pernah `OVERDUE`.
+
+Endpoint:
+- `GET /api/v1/me/loans` (member aktif): scope selalu `request.user.id`; query `status=BORROWED|OVERDUE|RETURNED` (status efektif), `from`/`to` (filter `borrowedLocalDate`, inklusif), `page`, `limit`, `sort=borrowedAt|returnedAt|dueDate`, `order`.
+- `GET /api/v1/me/loans/:loanId`: ownership wajib; bukan milik sendiri → 404 `NOT_FOUND` (anti-enumeration).
+- `GET /api/v1/admin/loans/today`: keputusan OD-21 (implementasi awal) = checkout dengan `borrowedLocalDate` hari ini menurut `APP_TIMEZONE`; response `data: items`, `meta: { date, totalItems }`.
+- `POST /api/v1/admin/loans`: body `{ userId, copyId, notes? }`. Snapshot book/category/inventory/price/borrower/faculty/prodi/cohort/admin; `transactionCode = TRX-YYYYMMDD-<16 acak>`; lock `BookCopy` + cek status `AVAILABLE` + tidak ada loan aktif; `409 BOOK_COPY_UNAVAILABLE` bila sudah diambil; audit `LOAN_CHECKOUT`; semua dalam satu transaksi. Mendukung `Idempotency-Key` (scope `POST /admin/loans`, TTL 24 jam; key sama + payload beda → 409).
+- `GET /api/v1/admin/loans`: filter `q` (OR: borrowerName/bookTitle/categoryName/adminName), `category` (nama atau ID snapshot kategori pertama), `bookName`, `borrowerName`, `adminName`, `cohortYear`, `facultyId`, `studyProgramId`, `borrowerRole`, `status`, `from`/`to` (`borrowedLocalDate`), `page`, `limit`, `sort=borrowedAt|returnedAt|dueDate|borrowedLocalDate`, `order`. Semua dari snapshot checkout.
+- `GET /api/v1/admin/loans/:loanId`: detail transaksi.
+- `POST /api/v1/admin/loans/:loanId/return`: lock `Loan` + `BookCopy`, tolak loan `RETURNED` → `409 LOAN_ALREADY_RETURNED`; hitung late/damage fine, update loan + copy status + audit `LOAN_RETURNED` dalam satu transaksi; `Idempotency-Key` (scope per loan). Response membawa `id, status, returnedAt, returnedLocalDate, condition, copyNextStatus, lostResolution, lateDays, lateFineAmount, damageRate, damageFineBeforeDispensation, damageFineAmount, totalFineAmount, dispensationStatus` (`APPROVED|REJECTED|null`).
+
 ## Admin kategori (`/admin/categories`)
 
 Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')`. Semua mutasi menulis `AuditLog` (actor, entity, before/after, `requestId`).
