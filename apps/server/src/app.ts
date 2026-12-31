@@ -56,6 +56,11 @@ import {
   createCategoriesService,
   type CategoriesService,
 } from './modules/categories/categories.service.js';
+import { createLoansController } from './modules/loans/loans.controller.js';
+import { createPrismaLoansStore } from './modules/loans/loans.prisma-store.js';
+import type { LoansStore } from './modules/loans/loans.repository.js';
+import { mountLoansRoutes } from './modules/loans/loans.routes.js';
+import { createLoansService, type LoansService } from './modules/loans/loans.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -76,6 +81,7 @@ export interface CreateAppOptions {
   catalogService?: CatalogService;
   booksService?: BooksService;
   categoriesService?: CategoriesService;
+  loansService?: LoansService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -104,6 +110,7 @@ export function createApp({
   catalogService,
   booksService,
   categoriesService,
+  loansService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -132,6 +139,16 @@ export function createApp({
   const books = booksService ?? createBooksService({ store: booksStore });
   const categoriesStore: CategoriesStore = createPrismaCategoriesStore(db);
   const categories = categoriesService ?? createCategoriesService({ store: categoriesStore });
+  const loansStore: LoansStore = createPrismaLoansStore(db);
+  const loans =
+    loansService ??
+    createLoansService({
+      store: loansStore,
+      timezone: config.timezone,
+      adminNameOf: async (adminId) =>
+        (await db.user.findUnique({ where: { id: adminId }, select: { fullName: true } }))
+          ?.fullName ?? null,
+    });
 
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
@@ -151,6 +168,7 @@ export function createApp({
   mountCatalogRoutes(api, createCatalogController(catalog));
   mountBooksRoutes(api, { security, controller: createBooksController(books) });
   mountCategoriesRoutes(api, { security, controller: createCategoriesController(categories) });
+  mountLoansRoutes(api, { security, controller: createLoansController(loans) });
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
