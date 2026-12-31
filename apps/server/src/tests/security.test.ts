@@ -242,7 +242,7 @@ describe('rate limiting', () => {
         api.post('/auth/register', limiters.register, (_req, res) => {
           sendData(res, { ok: true });
         });
-        api.post('/analytics/visits', limiters.analyticsVisit, (_req, res) => {
+        api.post('/analytics/visits-stub', limiters.analyticsVisit, (_req, res) => {
           sendData(res, { ok: true });
         });
       },
@@ -261,7 +261,7 @@ describe('rate limiting', () => {
     const app = withRoutes();
     await request(app).post('/api/v1/auth/register').send({});
     expect((await request(app).post('/api/v1/auth/register').send({})).status).toBe(429);
-    expect((await request(app).post('/api/v1/analytics/visits').send({})).status).toBe(200);
+    expect((await request(app).post('/api/v1/analytics/visits-stub').send({})).status).toBe(200);
   });
 });
 

@@ -16,7 +16,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:seed": "tsx prisma/seed.ts"
+    "prisma:seed": "tsx prisma/seed.ts",
+    "job:visitor-retention": "tsx --env-file-if-exists=../../.env src/jobs/visitor-retention.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",

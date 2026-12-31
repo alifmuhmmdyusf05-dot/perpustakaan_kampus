@@ -84,6 +84,13 @@ const envSchema = z
           .map((item) => item.trim().toLowerCase())
           .filter((item) => item.length > 0),
       ),
+    // Retention raw VisitEvent (bulan kalender); >13 bulan dihapus job retention.
+    VISITOR_RETENTION_MONTHS: z.coerce.number().int().min(1).max(120).default(13),
+    // Secret HMAC untuk hash visitorSessionId; wajib di production, fallback ke ACCESS_TOKEN_SECRET di dev/test.
+    ANALYTICS_HMAC_SECRET: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(32, 'ANALYTICS_HMAC_SECRET minimal 32 karakter.').optional(),
+    ),
     SEED_ADMIN_EMAIL: z.string().email().optional(),
     SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
     // OD-18: admin dengan kewenangan khusus untuk POST /admin/loans/:loanId/correction (allowlist ID).
@@ -111,6 +118,13 @@ const envSchema = z
         code: 'custom',
         path: ['COOKIE_SAME_SITE'],
         message: 'COOKIE_SAME_SITE=none membutuhkan COOKIE_SECURE=true.',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.ANALYTICS_HMAC_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ANALYTICS_HMAC_SECRET'],
+        message: 'ANALYTICS_HMAC_SECRET wajib diisi pada production.',
       });
     }
     const hasEmail = Boolean(env.SEED_ADMIN_EMAIL);
@@ -159,6 +173,8 @@ export interface AppConfig {
   };
   seedAdmin: { email: string; password: string } | null;
   correctionAdminIds: string[];
+  visitorRetentionMonths: number;
+  analyticsHmacSecret: string;
   coverUrlAllowedHosts: string[];
   logLevel: Env['LOG_LEVEL'];
 }
@@ -217,6 +233,8 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppConfig {
         : null,
     coverUrlAllowedHosts: env.COVER_URL_ALLOWED_HOSTS,
     correctionAdminIds: env.CORRECTION_ADMIN_IDS,
+    visitorRetentionMonths: env.VISITOR_RETENTION_MONTHS,
+    analyticsHmacSecret: env.ANALYTICS_HMAC_SECRET ?? env.ACCESS_TOKEN_SECRET,
     logLevel: env.LOG_LEVEL,
   };
 }
