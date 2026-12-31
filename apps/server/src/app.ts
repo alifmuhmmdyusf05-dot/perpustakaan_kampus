@@ -20,6 +20,19 @@ import { createPrismaAuthStore } from './modules/auth/auth.prisma-store.js';
 import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
 import { createAuthController } from './modules/auth/auth.controller.js';
 import { mountAuthRoutes } from './modules/auth/auth.routes.js';
+import { createUsersController } from './modules/users/users.controller.js';
+import { createPrismaProfileStore } from './modules/users/users.prisma-store.js';
+import type { ProfileStore } from './modules/users/users.repository.js';
+import { mountUsersRoutes } from './modules/users/users.routes.js';
+import { createUsersService, type UsersService } from './modules/users/users.service.js';
+import { createMasterDataController } from './modules/master-data/master-data.controller.js';
+import { createPrismaMasterDataStore } from './modules/master-data/master-data.prisma-store.js';
+import type { MasterDataStore } from './modules/master-data/master-data.repository.js';
+import { mountMasterDataRoutes } from './modules/master-data/master-data.routes.js';
+import {
+  createMasterDataService,
+  type MasterDataService,
+} from './modules/master-data/master-data.service.js';
 import { createSmtpMailer } from './infrastructure/email/mailer.js';
 import { getPrismaClient } from './infrastructure/database/client.js';
 
@@ -34,6 +47,8 @@ export interface CreateAppOptions {
   logger?: Logger;
   authUsers?: AuthUserLookup;
   authService?: AuthService;
+  usersService?: UsersService;
+  masterDataService?: MasterDataService;
   extraRoutes?: (api: Router, security: SecurityContext) => void;
 }
 
@@ -56,6 +71,8 @@ export function createApp({
   logger = createLogger(config.logLevel),
   authUsers = createPrismaAuthUserLookup(config.databaseUrl),
   authService,
+  usersService,
+  masterDataService,
   extraRoutes,
 }: CreateAppOptions): Express {
   const app = express();
@@ -69,6 +86,11 @@ export function createApp({
       mailer: createSmtpMailer(config, logger),
     });
   const authController = createAuthController(config, service);
+  const db = getPrismaClient(config.databaseUrl);
+  const profiles: ProfileStore = createPrismaProfileStore(db);
+  const masterData: MasterDataStore = createPrismaMasterDataStore(db);
+  const users = usersService ?? createUsersService({ store: profiles });
+  const master = masterDataService ?? createMasterDataService({ store: masterData });
 
   app.use(helmet());
   app.use(cors(buildCorsOptions(config.corsOrigins)));
@@ -82,6 +104,8 @@ export function createApp({
   api.use(createLimiter(config, config.rateLimit.publicMax));
   api.use(createApiRouter(security));
   mountAuthRoutes(api, { security, controller: authController });
+  mountUsersRoutes(api, { security, controller: createUsersController(users) });
+  mountMasterDataRoutes(api, createMasterDataController(master));
   extraRoutes?.(api, security);
   app.use('/api/v1', api);
 
