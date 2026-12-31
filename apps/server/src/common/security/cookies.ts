@@ -17,6 +17,7 @@ export function setRefreshCookie(res: Response, config: AppConfig, token: string
 }
 
 export function clearRefreshCookie(res: Response, config: AppConfig): void {
-  const { maxAge: _maxAge, ...options } = refreshCookieOptions(config);
+  const options = refreshCookieOptions(config);
+  delete options.maxAge;
   res.clearCookie(config.auth.cookieName, options);
 }

@@ -61,6 +61,9 @@ const envSchema = z
       z.string().min(1).optional(),
     ),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+    PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
+    EMAIL_VERIFICATION_TOKEN_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+    APP_BASE_URL: z.string().url().default('http://localhost:5173'),
     COOKIE_NAME: z.string().min(1).default('perpus_refresh'),
     COOKIE_SECURE: booleanString.default(false),
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
@@ -125,10 +128,13 @@ export interface AppConfig {
     accessTokenIssuer: string | null;
     accessTokenAudience: string | null;
     refreshTokenTtlDays: number;
+    passwordResetTokenTtlMinutes: number;
+    emailVerificationTokenTtlHours: number;
     cookieName: string;
     cookieSecure: boolean;
     cookieSameSite: 'lax' | 'strict' | 'none';
   };
+  appBaseUrl: string;
   smtp: {
     host: string;
     port: number;
@@ -175,10 +181,13 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppConfig {
       accessTokenIssuer: env.ACCESS_TOKEN_ISSUER ?? null,
       accessTokenAudience: env.ACCESS_TOKEN_AUDIENCE ?? null,
       refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+      passwordResetTokenTtlMinutes: env.PASSWORD_RESET_TOKEN_TTL_MINUTES,
+      emailVerificationTokenTtlHours: env.EMAIL_VERIFICATION_TOKEN_TTL_HOURS,
       cookieName: env.COOKIE_NAME,
       cookieSecure: env.COOKIE_SECURE,
       cookieSameSite: env.COOKIE_SAME_SITE,
     },
+    appBaseUrl: env.APP_BASE_URL,
     smtp: {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,

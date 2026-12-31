@@ -249,11 +249,11 @@ describe('refresh cookie', () => {
       config: { ...testConfig, ...overrides },
       authUsers: lookup,
       extraRoutes: (api, { config }) => {
-        api.post('/auth/login', (_req, res) => {
+        api.post('/cookie/login', (_req, res) => {
           setRefreshCookie(res, config, 'refresh-token-value');
           sendData(res, { ok: true });
         });
-        api.post('/auth/logout', (_req, res) => {
+        api.post('/cookie/logout', (_req, res) => {
           clearRefreshCookie(res, config);
           res.status(204).end();
         });
@@ -261,7 +261,7 @@ describe('refresh cookie', () => {
     });
 
   it('sets HttpOnly SameSite=Lax cookie and token is not in body', async () => {
-    const res = await request(cookieApp()).post('/api/v1/auth/login');
+    const res = await request(cookieApp()).post('/api/v1/cookie/login');
     const cookie = res.headers['set-cookie']?.[0] ?? '';
     expect(cookie).toContain('perpus_refresh=refresh-token-value');
     expect(cookie).toContain('HttpOnly');
@@ -271,7 +271,7 @@ describe('refresh cookie', () => {
   });
 
   it('marks cookie Secure on production', async () => {
-    const res = await request(cookieApp({ nodeEnv: 'production' })).post('/api/v1/auth/login');
+    const res = await request(cookieApp({ nodeEnv: 'production' })).post('/api/v1/cookie/login');
     expect(res.headers['set-cookie']?.[0]).toContain('Secure');
   });
 
@@ -294,7 +294,7 @@ describe('refresh cookie', () => {
   });
 
   it('clears cookie with same attributes', async () => {
-    const res = await request(cookieApp()).post('/api/v1/auth/logout');
+    const res = await request(cookieApp()).post('/api/v1/cookie/logout');
     const cookie = res.headers['set-cookie']?.[0] ?? '';
     expect(cookie).toContain('perpus_refresh=;');
     expect(cookie).toContain('Path=/');
