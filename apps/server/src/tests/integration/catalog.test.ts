@@ -95,11 +95,12 @@ async function seed() {
     },
   });
 
-  for (const copy of [copyA1, copyA2]) {
+  for (const [index, copy] of [copyA1, copyA2].entries()) {
     await db.loan.create({
       data: {
-        id: `loan_${runId}_${copy.id}`,
-        transactionCode: `TRX-${runId}-${copy.id}`.slice(0, 40),
+        // Loan.id VarChar(30): pakai index pendek, bukan gabungan runId + copy.id.
+        id: `loan_${runId}_${index}`,
+        transactionCode: `TRX-${runId}-${index}`.slice(0, 40),
         bookCopyId: copy.id,
         bookIdSnapshot: bookA.id,
         bookTitleSnapshot: bookA.title,
