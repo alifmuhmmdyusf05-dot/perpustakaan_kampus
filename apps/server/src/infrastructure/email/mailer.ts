@@ -13,7 +13,13 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>;
 }
 
-export function createSmtpMailer(config: AppConfig, logger?: Logger): Mailer {
+export function createSmtpMailer(
+  config: AppConfig,
+  logger?: Logger,
+  options: { maxAttempts?: number; retryDelayMs?: number } = {},
+): Mailer {
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+  const retryDelayMs = options.retryDelayMs ?? 200;
   const transporter: Transporter = nodemailer.createTransport({
     host: config.smtp.host,
     port: config.smtp.port,
@@ -22,13 +28,32 @@ export function createSmtpMailer(config: AppConfig, logger?: Logger): Mailer {
   });
   return {
     async send(message) {
-      try {
-        await transporter.sendMail({ from: config.smtp.from, ...message });
-      } catch (error) {
-        // Jangan log isi pesan: berisi link bertoken.
-        logger?.error({ to: message.to, subject: message.subject }, 'gagal mengirim email');
-        throw error;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          await transporter.sendMail({ from: config.smtp.from, ...message });
+          return;
+        } catch (error) {
+          // Jangan log isi pesan/URL: berisi token one-time.
+          const last = attempt === maxAttempts;
+          logger?.[last ? 'error' : 'warn'](
+            { to: message.to, subject: message.subject, attempt },
+            last ? 'gagal mengirim email' : 'gagal mengirim email, retry',
+          );
+          if (last) throw error;
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+        }
       }
+    },
+  };
+}
+
+// Mail test sink: menampung pesan di memori tanpa SMTP; dipakai test/akseptasi.
+export function createSinkMailer(): Mailer & { messages: MailMessage[] } {
+  const messages: MailMessage[] = [];
+  return {
+    messages,
+    async send(message) {
+      messages.push(message);
     },
   };
 }

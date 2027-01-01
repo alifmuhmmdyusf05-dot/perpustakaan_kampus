@@ -14,11 +14,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:concurrency": "vitest run --config vitest.integration.config.ts src/tests/integration/concurrency.test.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "prisma:validate": "prisma validate",
+    "prisma:migrate:fresh": "tsx scripts/migrate-fresh.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "job:visitor-retention": "tsx --env-file-if-exists=../../.env src/jobs/visitor-retention.ts",
-    "job:idempotency-cleanup": "tsx --env-file-if-exists=../../.env src/jobs/idempotency-cleanup.ts"
+    "job:idempotency-cleanup": "tsx --env-file-if-exists=../../.env src/jobs/idempotency-cleanup.ts",
+    "worker": "tsx --env-file-if-exists=../../.env src/worker.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",

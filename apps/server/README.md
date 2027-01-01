@@ -13,6 +13,19 @@ Express 5 + TypeScript API. Base path `/api/v1`.
 | `pnpm typecheck` | `tsc --noEmit`. |
 | `pnpm test` | Unit test (Vitest). |
 | `pnpm test:integration` | Integration test (Vitest, folder `src/tests/integration`). |
+| `pnpm test:concurrency` | Concurrency test checkout/return/idempotency/unique insert (MySQL). |
+| `pnpm prisma:validate` | Validasi schema Prisma. |
+| `pnpm prisma:migrate:deploy` | `prisma migrate deploy` (production migration). |
+| `pnpm prisma:migrate:fresh` | Verifikasi migration bersih dari database kosong (`MIGRATE_CHECK_URL`). |
+| `pnpm smoke` | Smoke test API staging/production (`SMOKE_API_URL`). |
+
+Integration/concurrency test memakai `TEST_DATABASE_URL` (default `mysql://root:@127.0.0.1:3306/perpustakaan_kampus_test`).
+
+## CI & release
+
+`.github/workflows/ci.yml` menjalankan: install lockfile → lint → typecheck → unit → `prisma validate` → `migrate deploy` → `migrate fresh` → integration → concurrency → build → smoke staging (`STAGING_API_URL`).
+
+Aturan release: production migration hanya `prisma migrate deploy`, **jangan `prisma db push`**. Secrets hanya di secret manager server. CORS production eksplisit (tanpa `*`). `/api/v1/health` + log startup mencatat `buildVersion`, `migrationLevel` (`MIGRATION_LEVEL`), `APP_TIMEZONE`, `health` tanpa secret.
 
 ## Environment
 
@@ -122,4 +135,16 @@ Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')` (no
 - Action code: `MEMBER_STATUS_CHANGED`, `MEMBER_PASSWORD_RESET_REQUESTED`, `BOOK_CREATED|UPDATED|ARCHIVED`, `BOOK_COPY_CREATED|UPDATED`, `CATEGORY_CREATED|UPDATED|ARCHIVED`, `LOAN_CHECKOUT`, `LOAN_RETURN`, `LOAN_DISPENSATION_APPROVED|REJECTED`, `LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE`, `SYSTEM_OVERDUE_RECONCILIATION` (reconcile overdue menulis audit per loan yang berubah status).
 - Audit query internal (T14.5): `createPrismaAuditStore(db).query(filter)` — filter action/entityType/entityId/actorUserId/from/to + page/limit; belum ada endpoint read (OD-30).
 - Idempotency checkout/return: header `Idempotency-Key` (8–128 char), scope `checkout:<adminId>` / `return:<adminId>:<loanId>`, TTL 24 jam. Algoritma: hash canonical body+scope → cek replay → claim atomic via unique `(scope,key)` (payload null) → proses domain → simpan responsePayload; key sama + payload beda → 409 CONFLICT; request concurrent menunggu payload hasil claim pertama; action gagal menghapus claim. Job cleanup: `pnpm job:idempotency-cleanup` (`src/jobs/idempotency-cleanup.ts`) menghapus record expired.
+
+
+## Infrastructure & Jobs
+
+- Database: Prisma 7 + `@prisma/adapter-mariadb` + `mariadb`. `getPrismaClient()` singleton / `createPrismaClient()` factory untuk injeksi test; `withTransaction(db, fn, options)` default `ReadCommitted`, `maxWait 5s`, `timeout 15s`; row lock `lockBookCopy`/`lockLoan` (`SELECT ... FOR UPDATE` lewat `queryRaw` parameterized, kompatibel adapter MariaDB). Graceful shutdown di `server.ts` memanggil `disconnectPrismaClient()`.
+- Email: `createSmtpMailer` (nodemailer) dengan retry berjenjang (default 3 attempt), log hanya `to`/`subject` (tidak pernah isi/URL bertoken); `createSinkMailer` untuk test/akseptasi. Token plain hanya di URL email, DB menyimpan hash. Kegagalan kirim email verifikasi/reset melempar error; akun tetap `PENDING` sampai verifikasi.
+- Jobs: worker terpisah `pnpm worker` (`src/worker.ts`) — hanya berjalan bila `JOB_ENABLED=true`; interval `JOB_INTERVAL_MINUTES` (default 15), retry `JOB_MAX_ATTEMPTS` (default 3), lock in-process anti-overlap, logging terstruktur + correlation ID sistem (`job_<name>_<ts>`). Scheduler tidak di-import `app.ts` (test import aman).
+  - `overdue-reconciliation`: MAHASISWA + `BORROWED` + `dueDate < hari lokal APP_TIMEZONE` → `OVERDUE`; AuditLog `SYSTEM_OVERDUE_RECONCILIATION` per loan (lewat `LoansStore.reconcileOverdue`); DOSEN/RETURNED/dueDate null tidak disentuh; idempotent.
+  - `auth-token-cleanup`: hapus `PasswordResetToken`/`EmailVerificationToken` yang `usedAt != null` atau `expiresAt < now`; token valid dipertahankan.
+  - `idempotency-cleanup`: hapus `IdempotencyKey` `expiresAt < now` per batch 500.
+  - `visitor-retention`: hapus `VisitEvent` `localDate < cutoff` (bulan kalender, tanggal lokal).
+  - LOST replacement tidak di-auto-convert; konversi tetap lewat `POST /admin/loans/:loanId/correction` (OD-17 field replacement belum ada).
 

@@ -525,11 +525,17 @@ export function createPrismaLoansStore(db: Database): LoansStore {
           select: { id: true },
         });
         if (overdue.length === 0) return 0;
+        const ids = overdue.map((row) => row.id);
+        // Guard status: loan yang sudah RETURNED di transaksi lain tidak boleh ditimpa OVERDUE.
         await tx.loan.updateMany({
-          where: { id: { in: overdue.map((row) => row.id) } },
+          where: { id: { in: ids }, status: 'BORROWED' },
           data: { status: 'OVERDUE' },
         });
-        for (const row of overdue) {
+        const updated = await tx.loan.findMany({
+          where: { id: { in: ids }, status: 'OVERDUE' },
+          select: { id: true },
+        });
+        for (const row of updated) {
           await writeAudit(tx, {
             action: AUDIT_ACTIONS.SYSTEM_OVERDUE_RECONCILIATION,
             entityType: 'Loan',
@@ -539,7 +545,7 @@ export function createPrismaLoansStore(db: Database): LoansStore {
             after: { status: 'OVERDUE' },
           });
         }
-        return overdue.length;
+        return updated.length;
       });
     },
 
