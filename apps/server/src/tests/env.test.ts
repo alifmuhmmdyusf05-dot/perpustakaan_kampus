@@ -44,4 +44,21 @@ describe('env validation', () => {
       EnvValidationError,
     );
   });
+
+  it('treats empty SEED_ADMIN_EMAIL/PASSWORD as unset (.env.example default)', () => {
+    const config = parseEnv({ ...TEST_ENV, SEED_ADMIN_EMAIL: '', SEED_ADMIN_PASSWORD: '' });
+    expect(config.seedAdmin).toBeNull();
+  });
+
+  it('still rejects half-filled or invalid SEED_ADMIN_*', () => {
+    expect(() => parseEnv({ ...TEST_ENV, SEED_ADMIN_EMAIL: 'a@b.ac.id', SEED_ADMIN_PASSWORD: '' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...TEST_ENV, SEED_ADMIN_EMAIL: 'bukan-email', SEED_ADMIN_PASSWORD: 'Password-Kuat-2026' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...TEST_ENV, SEED_ADMIN_EMAIL: 'a@b.ac.id', SEED_ADMIN_PASSWORD: 'pendek' })).toThrow(
+      EnvValidationError,
+    );
+  });
 });

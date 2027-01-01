@@ -91,8 +91,15 @@ const envSchema = z
       (value) => (value === '' ? undefined : value),
       z.string().min(32, 'ANALYTICS_HMAC_SECRET minimal 32 karakter.').optional(),
     ),
-    SEED_ADMIN_EMAIL: z.string().email().optional(),
-    SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
+    // .env.example menulis SEED_ADMIN_EMAIL= / SEED_ADMIN_PASSWORD= (string kosong); treat as unset.
+    SEED_ADMIN_EMAIL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().email().optional(),
+    ),
+    SEED_ADMIN_PASSWORD: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(12).optional(),
+    ),
     // T15.8: worker job eksplisit (bukan dari import app.ts). Interval default operasional awal.
     JOB_ENABLED: booleanString.default(false),
     JOB_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
