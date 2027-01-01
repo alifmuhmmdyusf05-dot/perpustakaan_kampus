@@ -13,6 +13,19 @@ Express 5 + TypeScript API. Base path `/api/v1`.
 | `pnpm typecheck` | `tsc --noEmit`. |
 | `pnpm test` | Unit test (Vitest). |
 | `pnpm test:integration` | Integration test (Vitest, folder `src/tests/integration`). |
+| `pnpm test:concurrency` | Concurrency test checkout/return/idempotency/unique insert (MySQL). |
+| `pnpm prisma:validate` | Validasi schema Prisma. |
+| `pnpm prisma:migrate:deploy` | `prisma migrate deploy` (production migration). |
+| `pnpm prisma:migrate:fresh` | Verifikasi migration bersih dari database kosong (`MIGRATE_CHECK_URL`). |
+| `pnpm smoke` | Smoke test API staging/production (`SMOKE_API_URL`). |
+
+Integration/concurrency test memakai `TEST_DATABASE_URL` (default `mysql://root:@127.0.0.1:3306/perpustakaan_kampus_test`).
+
+## CI & release
+
+`.github/workflows/ci.yml` menjalankan: install lockfile → lint → typecheck → unit → `prisma validate` → `migrate deploy` → `migrate fresh` → integration → concurrency → build → smoke staging (`STAGING_API_URL`).
+
+Aturan release: production migration hanya `prisma migrate deploy`, **jangan `prisma db push`**. Secrets hanya di secret manager server. CORS production eksplisit (tanpa `*`). `/api/v1/health` + log startup mencatat `buildVersion`, `migrationLevel` (`MIGRATION_LEVEL`), `APP_TIMEZONE`, `health` tanpa secret.
 
 ## Environment
 

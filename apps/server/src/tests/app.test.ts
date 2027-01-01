@@ -24,7 +24,14 @@ describe('app', () => {
     const app = createApp({ config: testConfig });
     const res = await request(app).get('/api/v1/health');
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ status: 'ok' });
+    // T16: health membawa operational info tanpa secret.
+    expect(res.body.data).toMatchObject({
+      status: 'ok',
+      buildVersion: expect.any(String),
+      migrationLevel: expect.any(String),
+      timezone: expect.any(String),
+    });
+    expect(JSON.stringify(res.body)).not.toMatch(/secret|password|token/i);
     expect(res.body.meta.requestId).toBeTruthy();
     expect(res.headers['x-request-id']).toBe(res.body.meta.requestId);
   });

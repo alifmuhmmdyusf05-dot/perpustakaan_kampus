@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, '**']
+  pull_request:
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: perpustakaan_kampus_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      TEST_DATABASE_URL: mysql://root:@127.0.0.1:3306/perpustakaan_kampus_test
+      APP_TIMEZONE: Asia/Jakarta
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # 1. Install lockfile-pinned dependencies.
+      - run: pnpm install --frozen-lockfile
+      # 2. Lint.
+      - run: pnpm --filter @perpustakaan/server lint
+      # 3. Typecheck.
+      - run: pnpm --filter @perpustakaan/server typecheck
+      # 4. Unit tests.
+      - run: pnpm --filter @perpustakaan/server test
+      # 5. Validate Prisma schema.
+      - run: pnpm --filter @perpustakaan/server prisma:validate
+      # 6. Run migrations against MySQL test DB (bukan db push).
+      - run: pnpm --filter @perpustakaan/server prisma:migrate:deploy
+      # 6b. Migration bersih dari database kosong (acceptance criteria).
+      - run: pnpm --filter @perpustakaan/server prisma:migrate:fresh
+        env:
+          MIGRATE_CHECK_URL: mysql://root:@127.0.0.1:3306
+      # 7. Integration tests.
+      - run: pnpm --filter @perpustakaan/server test:integration
+      # 8. Concurrency tests (MySQL).
+      - run: pnpm --filter @perpustakaan/server test:concurrency
+      # 9. Build.
+      - run: pnpm --filter @perpustakaan/server build
+      # 10. Smoke test terhadap API staging (manual/dispatch; butuh STAGING_API_URL).
+      - name: Smoke test staging API
+        if: ${{ github.event_name == 'push' && vars.STAGING_API_URL != '' }}
+        env:
+          SMOKE_API_URL: ${{ vars.STAGING_API_URL }}
+        run: pnpm --filter @perpustakaan/server smoke
