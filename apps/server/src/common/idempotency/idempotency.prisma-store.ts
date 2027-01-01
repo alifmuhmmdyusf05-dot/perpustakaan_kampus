@@ -60,10 +60,22 @@ export function createPrismaIdempotencyStore(db: Database): IdempotencyStore {
     },
 
     async deleteExpired(now: Date): Promise<number> {
-      const result = await db.idempotencyKey.deleteMany({
-        where: { expiresAt: { lt: now } },
-      });
-      return result.count;
+      // T15.5: batch agar tidak mengunci tabel terlalu lama.
+      const batchSize = 500;
+      let deleted = 0;
+      for (;;) {
+        const rows = await db.idempotencyKey.findMany({
+          where: { expiresAt: { lt: now } },
+          select: { id: true },
+          take: batchSize,
+        });
+        if (rows.length === 0) return deleted;
+        const result = await db.idempotencyKey.deleteMany({
+          where: { id: { in: rows.map((row) => row.id) } },
+        });
+        deleted += result.count;
+        if (rows.length < batchSize) return deleted;
+      }
     },
   };
 }

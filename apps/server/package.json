@@ -18,7 +18,8 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "job:visitor-retention": "tsx --env-file-if-exists=../../.env src/jobs/visitor-retention.ts",
-    "job:idempotency-cleanup": "tsx --env-file-if-exists=../../.env src/jobs/idempotency-cleanup.ts"
+    "job:idempotency-cleanup": "tsx --env-file-if-exists=../../.env src/jobs/idempotency-cleanup.ts",
+    "worker": "tsx --env-file-if-exists=../../.env src/worker.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",

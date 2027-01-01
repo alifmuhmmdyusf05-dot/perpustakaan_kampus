@@ -93,6 +93,10 @@ const envSchema = z
     ),
     SEED_ADMIN_EMAIL: z.string().email().optional(),
     SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
+    // T15.8: worker job eksplisit (bukan dari import app.ts). Interval default operasional awal.
+    JOB_ENABLED: booleanString.default(false),
+    JOB_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     // OD-18: admin dengan kewenangan khusus untuk POST /admin/loans/:loanId/correction (allowlist ID).
     CORRECTION_ADMIN_IDS: z
       .string()
@@ -175,6 +179,11 @@ export interface AppConfig {
   correctionAdminIds: string[];
   visitorRetentionMonths: number;
   analyticsHmacSecret: string;
+  jobs: {
+    enabled: boolean;
+    intervalMinutes: number;
+    maxAttempts: number;
+  };
   coverUrlAllowedHosts: string[];
   logLevel: Env['LOG_LEVEL'];
 }
@@ -235,6 +244,11 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppConfig {
     correctionAdminIds: env.CORRECTION_ADMIN_IDS,
     visitorRetentionMonths: env.VISITOR_RETENTION_MONTHS,
     analyticsHmacSecret: env.ANALYTICS_HMAC_SECRET ?? env.ACCESS_TOKEN_SECRET,
+    jobs: {
+      enabled: env.JOB_ENABLED,
+      intervalMinutes: env.JOB_INTERVAL_MINUTES,
+      maxAttempts: env.JOB_MAX_ATTEMPTS,
+    },
     logLevel: env.LOG_LEVEL,
   };
 }
