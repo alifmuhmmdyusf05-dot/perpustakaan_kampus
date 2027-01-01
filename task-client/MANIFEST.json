@@ -1,0 +1,113 @@
+{
+  "package": "task-client",
+  "description": "Frontend implementation tasks for Sistem Informasi Perpustakaan Kampus",
+  "source_basis": [
+    "PRD.md",
+    "PROJECT_STRUCTURE.md",
+    "API_SPEC.md",
+    "DATABASE_SPEC.md"
+  ],
+  "file_count": 20,
+  "files": [
+    {
+      "name": "00_PRODUCT_SCOPE_AND_EXECUTION.md",
+      "bytes": 5697,
+      "sha256": "3783b21d8c3879cb5b206482528c6d607783f09af5b1201b254eb4141b07b026"
+    },
+    {
+      "name": "01_CLIENT_FOUNDATION.md",
+      "bytes": 5689,
+      "sha256": "8c20651983fc961e022010629a94aac236ae869e708d4ca21fc4bc0a1b0aa5f3"
+    },
+    {
+      "name": "02_APP_SHELL_AND_NAVIGATION.md",
+      "bytes": 2858,
+      "sha256": "68f65a9a6cf5de1e02c2920cdba231a5ae12f0b09f7a5b69e2b1d09e301252f8"
+    },
+    {
+      "name": "03_PUBLIC_HOME_AND_CATALOG.md",
+      "bytes": 4133,
+      "sha256": "080189f912116e0382e901e9acac24c8a84cfb7849ca6c52cf5a43acf73ab570"
+    },
+    {
+      "name": "04_BOOK_DETAIL.md",
+      "bytes": 1994,
+      "sha256": "fd4b3196e0fa99de92d2aa73e2228f64f7f64030885e7c2b03e1fb9e24e32cd5"
+    },
+    {
+      "name": "05_AUTHENTICATION.md",
+      "bytes": 4551,
+      "sha256": "211adad13278fcfa3d0a4c9dc1e9e46b3a8df087ba2318bd35773ad7502aedec"
+    },
+    {
+      "name": "06_MEMBER_PROFILE_AND_SECURITY.md",
+      "bytes": 2073,
+      "sha256": "9f70901de69d6fd122f0504b769a997c86951fbd84a206dec9a22b602e795bc6"
+    },
+    {
+      "name": "07_MEMBER_LOANS.md",
+      "bytes": 2696,
+      "sha256": "cb8685d7e5e67a8f7fac6562444018e499c201cd71da8d62e8ed860002ba9003"
+    },
+    {
+      "name": "08_ADMIN_DASHBOARD.md",
+      "bytes": 2994,
+      "sha256": "a776027c44df869e7c09eb44700ac6f06c75ff98dbd7500190f2bb3b4c7afe62"
+    },
+    {
+      "name": "09_ADMIN_MEMBERS.md",
+      "bytes": 2384,
+      "sha256": "fcd5ce174b904fdd49b0af824667fe97c0daf78449d95b92327580b307293184"
+    },
+    {
+      "name": "10_ADMIN_BOOKS_AND_COPIES.md",
+      "bytes": 3458,
+      "sha256": "0c74f994c58a87c0726d6eb0d3c7db8178f73e95ee452df76809c4bff80a4329"
+    },
+    {
+      "name": "11_ADMIN_CATEGORIES.md",
+      "bytes": 1291,
+      "sha256": "138ce78021215a9a1c6d640cdd984e3fc44e957433c1af66cfbc0e123afce8e3"
+    },
+    {
+      "name": "12_ADMIN_LOAN_OPERATIONS.md",
+      "bytes": 7908,
+      "sha256": "0adef7d943e465a3132345e8b01a7a2ddd6cf32c5846331d381b08188fbf707f"
+    },
+    {
+      "name": "13_API_CLIENT_AND_SERVER_STATE.md",
+      "bytes": 5245,
+      "sha256": "37ad8b128b93b6aacacb29639c278e12196f7f64ce511d7370907ad0d3e4e271"
+    },
+    {
+      "name": "14_FEEDBACK_MOTION_AND_ACCESSIBILITY.md",
+      "bytes": 6688,
+      "sha256": "354da67d5b0519beb77d5f87105859b49a31c9c024da985b8ef00a8721b7595f"
+    },
+    {
+      "name": "15_TESTING_AND_RELEASE.md",
+      "bytes": 3296,
+      "sha256": "d06ad01483304b01feb81bff847e8a9b92d7f3095dc611aece37bda01167d51b"
+    },
+    {
+      "name": "16_OPEN_DECISIONS_AND_CONTRACT_GAPS.md",
+      "bytes": 4692,
+      "sha256": "ecef77a0a1953ae2dafe08babd61c4560e6a73a2079f2f82ea51ccd71ad2a7b4"
+    },
+    {
+      "name": "DESIGN_DIRECTION.md",
+      "bytes": 10651,
+      "sha256": "0cb37e3b15b044fc057f315b42899274b8bd2ece587a1895295086cd77038c99"
+    },
+    {
+      "name": "DESIGN_SYSTEM.md",
+      "bytes": 5667,
+      "sha256": "a19192dc21a6ee53f59db8a7564ab5352c355cb02b52cfd1326f5fcfd97ac9e9"
+    },
+    {
+      "name": "README.md",
+      "bytes": 4782,
+      "sha256": "4b0a90f126681d5bf2f6b4e620a05ab4b3a3c4f02af7bfd87f3e93f10feb0c57"
+    }
+  ]
+}
