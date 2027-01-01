@@ -44,8 +44,8 @@ Test unit & integration baseline (172 + 25 test) tetap dipertahankan dan lulus.
 
 ### CI / release
 - `.github/workflows/ci.yml` — quality gate 10 langkah: install lockfile → lint → typecheck → unit → `prisma validate` → `migrate deploy` → `migrate fresh` → integration → concurrency → build → smoke staging (`STAGING_API_URL`).
-- `apps/server/scripts/smoke.ts` — smoke test `/health`, `/public/categories`, `/public/books?limit=1` dan validasi `requestId`.
-- `apps/server/scripts/migrate-fresh.ts` — drop/create DB baru, `prisma migrate deploy`, lalu drop (verifikasi migrasi dari DB kosong).
+- `apps/server/src/scripts/smoke.ts` — smoke test `/health`, `/public/categories`, `/public/books?limit=1` dan validasi `requestId`.
+- `apps/server/src/scripts/migrate-fresh.ts` — drop/create DB baru, `prisma migrate deploy`, lalu drop (verifikasi migrasi dari DB kosong).
 - `apps/server/README.md` — tabel script + bagian "CI & release".
 
 ## 3. Pemetaan ke acceptance criteria

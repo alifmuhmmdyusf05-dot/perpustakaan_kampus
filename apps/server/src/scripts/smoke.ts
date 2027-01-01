@@ -16,8 +16,14 @@ async function check(path: string): Promise<unknown> {
   return body.data;
 }
 
-const health = (await check('/health')) as { status?: string };
-if (health.status !== 'ok') throw new Error(`health tidak ok: ${JSON.stringify(health)}`);
-await check('/public/categories');
-await check('/public/books?limit=1');
-console.log('smoke lulus');
+async function main(): Promise<void> {
+  const health = (await check('/health')) as { status?: string };
+  if (health.status !== 'ok') throw new Error(`health tidak ok: ${JSON.stringify(health)}`);
+  await check('/public/categories');
+  await check('/public/books?limit=1');
+  console.log('smoke lulus');
+}
+
+void main();
+
+export {};
