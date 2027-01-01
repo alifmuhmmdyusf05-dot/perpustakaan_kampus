@@ -1,4 +1,5 @@
-import type { Database } from '../../infrastructure/database/client.js';
+﻿import type { Database } from '../../infrastructure/database/client.js';
+import { auditWriter } from '../../common/audit/audit.writer.js';
 import { withTransaction } from '../../infrastructure/database/transaction.js';
 import type {
   AdminCategoryRecord,
@@ -121,7 +122,7 @@ export function createPrismaCategoriesStore(db: Database): CategoriesStore {
             isActive: input.isActive,
           },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'CATEGORY_CREATED',
             input.id,
@@ -146,7 +147,7 @@ export function createPrismaCategoriesStore(db: Database): CategoriesStore {
       const patch: CategoryPatch = input.patch;
       await withTransaction(db, async (tx) => {
         await tx.category.update({ where: { id: input.categoryId }, data: patch });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'CATEGORY_UPDATED',
             input.categoryId,
@@ -171,7 +172,7 @@ export function createPrismaCategoriesStore(db: Database): CategoriesStore {
           where: { id: input.categoryId },
           data: { isActive: false },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'CATEGORY_ARCHIVED',
             input.categoryId,
@@ -186,3 +187,4 @@ export function createPrismaCategoriesStore(db: Database): CategoriesStore {
     },
   };
 }
+

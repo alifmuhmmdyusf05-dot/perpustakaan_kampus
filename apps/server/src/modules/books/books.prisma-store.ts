@@ -1,6 +1,7 @@
-import type { Database } from '../../infrastructure/database/client.js';
+﻿import type { Database } from '../../infrastructure/database/client.js';
 import type { Prisma } from '../../infrastructure/database/generated/client.js';
 import type { CopyStatus } from '../../infrastructure/database/generated/enums.js';
+import { auditWriter } from '../../common/audit/audit.writer.js';
 import { withTransaction } from '../../infrastructure/database/transaction.js';
 import type {
   AdminBookRecord,
@@ -221,7 +222,7 @@ export function createPrismaBooksStore(db: Database): BooksStore {
             },
           },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData('BOOK_CREATED', 'Book', input.id, input.actor, input.auditId, undefined, {
             title: input.title,
             isbn: input.isbn,
@@ -257,7 +258,7 @@ export function createPrismaBooksStore(db: Database): BooksStore {
             });
           }
         }
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'BOOK_UPDATED',
             'Book',
@@ -283,7 +284,7 @@ export function createPrismaBooksStore(db: Database): BooksStore {
           where: { id: input.bookId },
           data: { isActive: false, archivedAt: input.archivedAt },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'BOOK_ARCHIVED',
             'Book',
@@ -334,7 +335,7 @@ export function createPrismaBooksStore(db: Database): BooksStore {
             acquiredAt: input.acquiredAt,
           },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'BOOK_COPY_CREATED',
             'BookCopy',
@@ -368,7 +369,7 @@ export function createPrismaBooksStore(db: Database): BooksStore {
             ...(input.archivedAt !== undefined ? { archivedAt: input.archivedAt } : {}),
           },
         });
-        await tx.auditLog.create({
+        await auditWriter(tx).create({
           data: auditData(
             'BOOK_COPY_UPDATED',
             'BookCopy',
@@ -392,3 +393,4 @@ export function createPrismaBooksStore(db: Database): BooksStore {
     },
   };
 }
+

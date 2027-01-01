@@ -181,5 +181,8 @@ export interface LoansStore {
   correctLostReplacementToFine(input: CorrectionWrite): Promise<LoanView>;
   reconcileOverdue(today: string): Promise<number>;
   findIdempotency(scope: string, key: string): Promise<IdempotencyRecord | null>;
-  saveIdempotency(record: IdempotencyRecord): Promise<void>;
+  // Claim atomic via unique (scope,key): false = sudah ada.
+  claimIdempotency(record: Omit<IdempotencyRecord, 'responsePayload'>): Promise<boolean>;
+  completeIdempotency(scope: string, key: string, responsePayload: unknown): Promise<void>;
+  releaseIdempotency(scope: string, key: string): Promise<void>;
 }

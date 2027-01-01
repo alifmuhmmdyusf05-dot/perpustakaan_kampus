@@ -1,4 +1,6 @@
 import type { Database } from '../../infrastructure/database/client.js';
+import { AUDIT_ACTIONS } from '../../common/audit/audit.actions.js';
+import { userActor, writeAudit } from '../../common/audit/audit.writer.js';
 import { withTransaction } from '../../infrastructure/database/transaction.js';
 import type { MemberDetail, MembersStore } from './members.repository.js';
 
@@ -135,20 +137,15 @@ export function createPrismaMembersStore(db: Database): MembersStore {
             data: { revokedAt: new Date() },
           });
         }
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actorId,
-            actorType: 'USER',
-            actorRole: input.actorRole,
-            action: input.action,
-            entityType: 'User',
-            entityId: input.userId,
-            beforeJson: { accountStatus: input.from },
-            afterJson: { accountStatus: input.to },
-            reason: input.reason,
-            requestId: input.requestId,
-          },
+        await writeAudit(tx, {
+          action: AUDIT_ACTIONS.MEMBER_STATUS_CHANGED,
+          entityType: 'User',
+          entityId: input.userId,
+          actor: userActor(input.actorId, input.actorRole, input.requestId),
+          auditId: input.auditId,
+          before: { accountStatus: input.from },
+          after: { accountStatus: input.to },
+          reason: input.reason,
         });
       });
     },
@@ -163,20 +160,16 @@ export function createPrismaMembersStore(db: Database): MembersStore {
             expiresAt: input.token.expiresAt,
           },
         });
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actorId,
-            actorType: 'USER',
-            actorRole: input.actorRole,
-            action: 'MEMBER_PASSWORD_RESET_REQUESTED',
-            entityType: 'User',
-            entityId: input.userId,
-            afterJson: { delivery: 'EMAIL' },
-            requestId: input.requestId,
-          },
+        await writeAudit(tx, {
+          action: AUDIT_ACTIONS.MEMBER_PASSWORD_RESET_REQUESTED,
+          entityType: 'User',
+          entityId: input.userId,
+          actor: userActor(input.actorId, input.actorRole, input.requestId),
+          auditId: input.auditId,
+          after: { delivery: 'EMAIL' },
         });
       });
     },
   };
 }
+

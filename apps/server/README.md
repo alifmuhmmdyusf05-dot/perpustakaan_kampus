@@ -115,3 +115,11 @@ Semua route: `requireAuth` + `requireActiveAccount` + `requireRole('ADMIN')` (no
 - `GET /api/v1/admin/dashboard/visitors?range=1w|1m` (admin aktif): `bucket: DAY`, `timezone` = `APP_TIMEZONE`, `points[]` berisi `{ date, uniqueVisitors }` 7/30 hari terakhir berakhir hari ini (lokal), `uniqueVisitors = COUNT(DISTINCT visitorSessionHash)` per `localDate`; hari tanpa event = 0. Range lain/kosong → 400.
 - Retention: `pnpm job:visitor-retention` menghapus `VisitEvent` dengan `localDate < cutoff` (bulan kalender `today - VISITOR_RETENTION_MONTHS`, default 13, hari di-clamp). Tidak ada agregat jangka panjang disimpan (MVP).
 
+
+## Audit & Idempotency
+
+- Audit writer tunggal: `src/common/audit/audit.writer.ts` (`writeAudit(tx, entry)`), action code stabil di `src/common/audit/audit.actions.ts`. Actor `USER` dari `request.user` (`userActor`), `SYSTEM` untuk job (`systemActor`). `beforeJson`/`afterJson` di-redact rekursif (key password/token/secret/cookie/hash/session dihapus). Insert selalu di transaction yang sama dengan mutasi domain.
+- Action code: `MEMBER_STATUS_CHANGED`, `MEMBER_PASSWORD_RESET_REQUESTED`, `BOOK_CREATED|UPDATED|ARCHIVED`, `BOOK_COPY_CREATED|UPDATED`, `CATEGORY_CREATED|UPDATED|ARCHIVED`, `LOAN_CHECKOUT`, `LOAN_RETURN`, `LOAN_DISPENSATION_APPROVED|REJECTED`, `LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE`, `SYSTEM_OVERDUE_RECONCILIATION` (reconcile overdue menulis audit per loan yang berubah status).
+- Audit query internal (T14.5): `createPrismaAuditStore(db).query(filter)` — filter action/entityType/entityId/actorUserId/from/to + page/limit; belum ada endpoint read (OD-30).
+- Idempotency checkout/return: header `Idempotency-Key` (8–128 char), scope `checkout:<adminId>` / `return:<adminId>:<loanId>`, TTL 24 jam. Algoritma: hash canonical body+scope → cek replay → claim atomic via unique `(scope,key)` (payload null) → proses domain → simpan responsePayload; key sama + payload beda → 409 CONFLICT; request concurrent menunggu payload hasil claim pertama; action gagal menghapus claim. Job cleanup: `pnpm job:idempotency-cleanup` (`src/jobs/idempotency-cleanup.ts`) menghapus record expired.
+

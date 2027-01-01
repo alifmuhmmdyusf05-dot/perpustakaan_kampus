@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { AppError, ERROR_CODES, invalidState } from '../../common/errors/app-error.js';
+import { AUDIT_ACTIONS } from '../../common/audit/audit.actions.js';
+import { systemActor, writeAudit } from '../../common/audit/audit.writer.js';
 import {
   addMoney,
   moneyGt,
@@ -300,23 +302,18 @@ export function createPrismaLoansStore(db: Database): LoansStore {
           select: loanSelect,
         });
         await tx.bookCopy.update({ where: { id: copy.id }, data: { status: 'BORROWED' } });
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actor.id,
-            actorType: 'USER',
-            actorRole: input.actor.role,
-            action: 'LOAN_CHECKOUT',
-            entityType: 'Loan',
-            entityId: input.id,
-            afterJson: {
-              transactionCode: input.transactionCode,
-              bookCopyId: copy.id,
-              borrowerId: snapshot.borrower.id,
-              dueDate: input.dueDate,
-              notes: input.notes,
-            },
-            requestId: input.actor.requestId,
+        await writeAudit(tx, {
+          action: AUDIT_ACTIONS.LOAN_CHECKOUT,
+          entityType: 'Loan',
+          entityId: input.id,
+          actor: input.actor,
+          auditId: input.auditId,
+          after: {
+            transactionCode: input.transactionCode,
+            bookCopyId: copy.id,
+            borrowerId: snapshot.borrower.id,
+            dueDate: input.dueDate,
+            notes: input.notes,
           },
         });
         return toView(row);
@@ -358,24 +355,19 @@ export function createPrismaLoansStore(db: Database): LoansStore {
           where: { id: loan.bookCopyId },
           data: { status: input.copyStatus },
         });
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actor.id,
-            actorType: 'USER',
-            actorRole: input.actor.role,
-            action: 'LOAN_RETURNED',
-            entityType: 'Loan',
-            entityId: input.loanId,
-            beforeJson: { status: loan.status },
-            afterJson: {
-              status: 'RETURNED',
-              condition: input.condition,
-              copyStatus: input.copyStatus,
-              lateDays: input.lateDays,
-              totalFineAmount: input.totalFineAmount,
-            },
-            requestId: input.actor.requestId,
+        await writeAudit(tx, {
+          action: AUDIT_ACTIONS.LOAN_RETURN,
+          entityType: 'Loan',
+          entityId: input.loanId,
+          actor: input.actor,
+          auditId: input.auditId,
+          before: { status: loan.status },
+          after: {
+            status: 'RETURNED',
+            condition: input.condition,
+            copyStatus: input.copyStatus,
+            lateDays: input.lateDays,
+            totalFineAmount: input.totalFineAmount,
           },
         });
         return toView(row);
@@ -429,37 +421,32 @@ export function createPrismaLoansStore(db: Database): LoansStore {
           },
           select: loanSelect,
         });
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actor.id,
-            actorType: 'USER',
-            actorRole: input.actor.role,
-            action:
-              input.status === 'APPROVED'
-                ? 'LOAN_DISPENSATION_APPROVED'
-                : 'LOAN_DISPENSATION_REJECTED',
-            entityType: 'Loan',
-            entityId: input.loanId,
-            beforeJson: {
-              dispensationStatus: null,
-              damageFineBeforeDispensation: before,
-              damageFineAmount: loan.damageFineAmount.toFixed(2),
-              totalFineAmount: addMoney(loan.lateFineAmount.toFixed(2), loan.damageFineAmount.toFixed(2)),
-              totalApprovedBefore: alreadyApproved,
-            },
-            afterJson: {
-              dispensationStatus: input.status,
-              dispensationId: input.id,
-              requestedAmount: input.requestedAmount,
-              approvedAmount: input.approvedAmount,
-              totalApprovedAmount: totalApproved,
-              damageFineAmount: newDamage,
-              totalFineAmount: newTotal,
-            },
-            reason: input.reason,
-            requestId: input.actor.requestId,
+        await writeAudit(tx, {
+          action:
+            input.status === 'APPROVED'
+              ? AUDIT_ACTIONS.LOAN_DISPENSATION_APPROVED
+              : AUDIT_ACTIONS.LOAN_DISPENSATION_REJECTED,
+          entityType: 'Loan',
+          entityId: input.loanId,
+          actor: input.actor,
+          auditId: input.auditId,
+          before: {
+            dispensationStatus: null,
+            damageFineBeforeDispensation: before,
+            damageFineAmount: loan.damageFineAmount.toFixed(2),
+            totalFineAmount: addMoney(loan.lateFineAmount.toFixed(2), loan.damageFineAmount.toFixed(2)),
+            totalApprovedBefore: alreadyApproved,
           },
+          after: {
+            dispensationStatus: input.status,
+            dispensationId: input.id,
+            requestedAmount: input.requestedAmount,
+            approvedAmount: input.approvedAmount,
+            totalApprovedAmount: totalApproved,
+            damageFineAmount: newDamage,
+            totalFineAmount: newTotal,
+          },
+          reason: input.reason,
         });
         return toView(row);
       });
@@ -504,44 +491,56 @@ export function createPrismaLoansStore(db: Database): LoansStore {
           },
           select: loanSelect,
         });
-        await tx.auditLog.create({
-          data: {
-            id: input.auditId,
-            actorUserId: input.actor.id,
-            actorType: 'USER',
-            actorRole: input.actor.role,
-            action: 'LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE',
-            entityType: 'Loan',
-            entityId: input.loanId,
-            beforeJson: {
-              lostResolution: 'REPLACEMENT',
-              damageFineBeforeDispensation: before,
-              damageFineAmount: loan.damageFineAmount.toFixed(2),
-              totalFineAmount: loan.totalFineAmount.toFixed(2),
-            },
-            afterJson: {
-              lostResolution: 'FINE',
-              damageFineAmount: newDamage,
-              totalFineAmount: newTotal,
-            },
-            reason: input.reason,
-            requestId: input.actor.requestId,
+        await writeAudit(tx, {
+          action: AUDIT_ACTIONS.LOAN_CORRECTION_LOST_REPLACEMENT_TO_FINE,
+          entityType: 'Loan',
+          entityId: input.loanId,
+          actor: input.actor,
+          auditId: input.auditId,
+          before: {
+            lostResolution: 'REPLACEMENT',
+            damageFineBeforeDispensation: before,
+            damageFineAmount: loan.damageFineAmount.toFixed(2),
+            totalFineAmount: loan.totalFineAmount.toFixed(2),
           },
+          after: {
+            lostResolution: 'FINE',
+            damageFineAmount: newDamage,
+            totalFineAmount: newTotal,
+          },
+          reason: input.reason,
         });
         return toView(row);
       });
     },
 
     async reconcileOverdue(today: string): Promise<number> {
-      const result = await db.loan.updateMany({
-        where: {
-          status: 'BORROWED',
-          borrowerRoleSnapshot: 'MAHASISWA',
-          dueDate: { lt: toDate(today) },
-        },
-        data: { status: 'OVERDUE' },
+      return withTransaction(db, async (tx) => {
+        const overdue = await tx.loan.findMany({
+          where: {
+            status: 'BORROWED',
+            borrowerRoleSnapshot: 'MAHASISWA',
+            dueDate: { lt: toDate(today) },
+          },
+          select: { id: true },
+        });
+        if (overdue.length === 0) return 0;
+        await tx.loan.updateMany({
+          where: { id: { in: overdue.map((row) => row.id) } },
+          data: { status: 'OVERDUE' },
+        });
+        for (const row of overdue) {
+          await writeAudit(tx, {
+            action: AUDIT_ACTIONS.SYSTEM_OVERDUE_RECONCILIATION,
+            entityType: 'Loan',
+            entityId: row.id,
+            actor: systemActor(),
+            before: { status: 'BORROWED' },
+            after: { status: 'OVERDUE' },
+          });
+        }
+        return overdue.length;
       });
-      return result.count;
     },
 
     async findIdempotency(scope, key): Promise<IdempotencyRecord | null> {
@@ -558,17 +557,40 @@ export function createPrismaLoansStore(db: Database): LoansStore {
       return row;
     },
 
-    async saveIdempotency(record: IdempotencyRecord): Promise<void> {
-      await db.idempotencyKey.create({
-        data: {
-          id: `idk_${randomBytes(12).toString('base64url')}`,
-          scope: record.scope,
-          key: record.key,
-          requestHash: record.requestHash,
-          responsePayload: record.responsePayload as object,
-          expiresAt: record.expiresAt,
-        },
+    async claimIdempotency(record): Promise<boolean> {
+      try {
+        await db.idempotencyKey.create({
+          data: {
+            id: `idk_${randomBytes(12).toString('base64url')}`,
+            scope: record.scope,
+            key: record.key,
+            requestHash: record.requestHash,
+            expiresAt: record.expiresAt,
+          },
+        });
+        return true;
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error as { code?: unknown }).code === 'P2002'
+        ) {
+          return false;
+        }
+        throw error;
+      }
+    },
+
+    async completeIdempotency(scope, key, responsePayload): Promise<void> {
+      await db.idempotencyKey.update({
+        where: { scope_key: { scope, key } },
+        data: { responsePayload: responsePayload as object },
       });
+    },
+
+    async releaseIdempotency(scope, key): Promise<void> {
+      await db.idempotencyKey.deleteMany({ where: { scope, key } });
     },
   };
 }
