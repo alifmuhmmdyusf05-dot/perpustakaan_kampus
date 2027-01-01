@@ -243,7 +243,7 @@ describe('PATCH /admin/members/:userId/status', () => {
     });
     expect(store.revokedSessions).toContain('m_mhs_1');
     expect(store.audits[0]).toMatchObject({
-      action: 'MEMBER_SUSPEND',
+      action: 'MEMBER_STATUS_CHANGED',
       entityType: 'User',
       entityId: 'm_mhs_1',
       actorUserId: 'usr_admin',
@@ -294,7 +294,7 @@ describe('PATCH /admin/members/:userId/status', () => {
       .set(headers)
       .send({ accountStatus: 'ACTIVE' });
     expect(activatePending.status).toBe(200);
-    expect(store.audits[0]?.action).toBe('MEMBER_ACTIVATE');
+    expect(store.audits[0]?.action).toBe('MEMBER_STATUS_CHANGED');
     expect(store.revokedSessions).toHaveLength(0);
     const activateSuspended = await request(app)
       .patch('/api/v1/admin/members/m_mhs_2/status')

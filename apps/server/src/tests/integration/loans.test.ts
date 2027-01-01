@@ -149,7 +149,7 @@ describe('loans core (real database)', () => {
     const results = await Promise.all([send(), send()]);
     expect(results.map((r) => r.status)).toEqual([200, 200]);
     expect(results[0].body.data.totalFineAmount).toBe('0.00');
-    expect(await db.auditLog.count({ where: { action: 'LOAN_RETURNED', entityId: loanId } })).toBe(1);
+    expect(await db.auditLog.count({ where: { action: 'LOAN_RETURN', entityId: loanId } })).toBe(1);
     const third = await send();
     expect(third.status).toBe(200);
     expect(third.body.data.id).toBe(loanId);

@@ -286,11 +286,14 @@ export function createLoansService({
       return initial.responsePayload as T;
     }
 
-    // Request lain dengan key sama bisa sedang berjalan; tunggu sebentar hasilnya tersimpan.
-    const replayStored = async (): Promise<T | null> => {
+    // T14.4: claim atomic via unique (scope,key) mencegah dua request concurrent memproses domain.
+    const expiresAt = new Date(now().getTime() + idempotencyTtlHours * 3_600_000);
+    const claimed = await store.claimIdempotency({ scope, key, requestHash, expiresAt });
+    if (!claimed) {
+      // Request lain sudah claim: tunggu payload tersimpan lalu replay.
       for (let attempt = 0; attempt < 40; attempt += 1) {
         const stored = await store.findIdempotency(scope, key);
-        if (stored && stored.expiresAt.getTime() >= now().getTime()) {
+        if (stored && stored.responsePayload !== null && stored.responsePayload !== undefined) {
           if (stored.requestHash !== requestHash) {
             throw conflict('Idempotency-Key sudah dipakai untuk request berbeda.');
           }
@@ -298,32 +301,17 @@ export function createLoansService({
         }
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
-      return null;
-    };
+      throw conflict('Permintaan dengan Idempotency-Key yang sama masih diproses.');
+    }
 
     let result: T;
     try {
       result = await action();
     } catch (error) {
-      // Balapan: action kalah karena request lain (key sama) sudah commit lebih dulu.
-      const raced = await replayStored();
-      if (raced !== null) return raced;
+      await store.releaseIdempotency(scope, key);
       throw error;
     }
-    try {
-      await store.saveIdempotency({
-        scope,
-        key,
-        requestHash,
-        responsePayload: result,
-        expiresAt: new Date(now().getTime() + idempotencyTtlHours * 3_600_000),
-      });
-    } catch (error) {
-      // Balapan simpan: pemanggil lain sudah menyimpan hasil untuk key ini.
-      const stored = await replayStored();
-      if (stored !== null) return stored;
-      throw error;
-    }
+    await store.completeIdempotency(scope, key, result);
     return result;
   }
 
@@ -332,7 +320,7 @@ export function createLoansService({
     actor: AuditActor,
     idempotencyKey?: string,
   ): Promise<LoanResponse> {
-    return withIdempotency('POST /admin/loans', idempotencyKey, body, async () => {
+    return withIdempotency(`checkout:${actor.id}`, idempotencyKey, body, async () => {
       const snapshot = await store.findCheckoutSnapshot(body.userId, body.copyId, actor.id);
       if (!snapshot) {
         throw badRequest('Anggota atau eksemplar tidak valid.', [
@@ -363,7 +351,7 @@ export function createLoansService({
     actor: AuditActor,
     idempotencyKey?: string,
   ): Promise<ReturnResponse> {
-    return withIdempotency(`POST /admin/loans/${loanId}/return`, idempotencyKey, body, async () => {
+    return withIdempotency(`return:${actor.id}:${loanId}`, idempotencyKey, body, async () => {
       const existing = await store.findLoanById(loanId);
       if (!existing) throw notFound('Pinjaman tidak ditemukan.');
       if (existing.status === 'RETURNED') {

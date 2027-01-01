@@ -493,7 +493,7 @@ describe('idempotency', () => {
       .send({ condition: 'GOOD' });
     expect(replay.status).toBe(200);
     expect(replay.body.data).toEqual(first.body.data);
-    expect(store.audits.filter((a) => a.action === 'LOAN_RETURNED')).toHaveLength(1);
+    expect(store.audits.filter((a) => a.action === 'LOAN_RETURN')).toHaveLength(1);
     const shortKey = await request(app)
       .post(`/api/v1/admin/loans/${loan.id}/return`)
       .set({ ...(await adminHeaders()), 'Idempotency-Key': 'abc' })

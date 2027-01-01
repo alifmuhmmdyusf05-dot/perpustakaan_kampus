@@ -240,7 +240,7 @@ export function createFakeLoansStore(): FakeLoansStore {
       const copy = copies.get(updated.bookCopyId);
       if (copy) copy.status = input.copyStatus;
       audits.push({
-        action: 'LOAN_RETURNED',
+        action: 'LOAN_RETURN',
         entityId: input.loanId,
         actorUserId: input.actor.id,
         requestId: input.actor.requestId,
@@ -324,8 +324,21 @@ export function createFakeLoansStore(): FakeLoansStore {
       return idempotency.get(`${scope}|${key}`) ?? null;
     },
 
-    async saveIdempotency(record) {
-      idempotency.set(`${record.scope}|${record.key}`, record);
+    async claimIdempotency(record) {
+      const mapKey = `${record.scope}|${record.key}`;
+      if (idempotency.has(mapKey)) return false;
+      idempotency.set(mapKey, { ...record, responsePayload: null });
+      return true;
+    },
+
+    async completeIdempotency(scope, key, responsePayload) {
+      const mapKey = `${scope}|${key}`;
+      const existing = idempotency.get(mapKey);
+      if (existing) idempotency.set(mapKey, { ...existing, responsePayload });
+    },
+
+    async releaseIdempotency(scope, key) {
+      idempotency.delete(`${scope}|${key}`);
     },
   };
 
